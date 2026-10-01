@@ -38,6 +38,8 @@ struct TaskCreationView: View {
     @ObservedObject private var theme: GhosttyResolvedTheme = .shared
 
     @State private var selectedProject: Project
+    @State private var projectQuery: String
+    @FocusState private var isProjectFieldFocused: Bool
 
     @State private var name = ""
     @State private var baseRef: String
@@ -58,6 +60,7 @@ struct TaskCreationView: View {
         self.store = store
         self.onFinished = onFinished
         _selectedProject = State(initialValue: project)
+        _projectQuery = State(initialValue: project.displayName)
         _baseRef = State(initialValue: project.baseRef)
         _useWorktree = State(
             initialValue: project.lastUseWorktree
@@ -156,24 +159,38 @@ struct TaskCreationView: View {
 
     // MARK: - Project picker
 
-    private var projectIDBinding: Binding<Int64?> {
-        Binding(
-            get: { selectedProject.id },
-            set: { newID in
-                guard let newID, let candidate = store.projects.first(where: { $0.id == newID }),
-                      candidate.id != selectedProject.id else { return }
-                selectedProject = candidate
-                applyProjectDefaults(candidate)
+    private var projectField: some View {
+        TextField("Project", text: $projectQuery, prompt: Text("Search projects"))
+            .focused($isProjectFieldFocused)
+            .textInputSuggestions {
+                ForEach(projectMatches) { project in
+                    Text(project.displayName).textInputCompletion(project.displayName)
+                }
             }
+            .onAppear { isProjectFieldFocused = true }
+            .onChange(of: projectQuery) { _, query in
+                guard !query.trimmingCharacters(in: .whitespaces).isEmpty,
+                      let best = projectMatches.first else { return }
+                select(best)
+            }
+            .onChange(of: isProjectFieldFocused) { _, focused in
+                if !focused { projectQuery = selectedProject.displayName }
+            }
+    }
+
+    private var projectMatches: [Project] {
+        FuzzyMatcher.rank(
+            query: projectQuery,
+            items: store.projects,
+            text: { [$0.displayName] },
+            secondaryText: { [$0.path] }
         )
     }
 
-    private var projectField: some View {
-        Picker("Project", selection: projectIDBinding) {
-            ForEach(store.projects) { project in
-                Text(project.displayName).tag(project.id)
-            }
-        }
+    private func select(_ project: Project) {
+        guard project.id != selectedProject.id else { return }
+        selectedProject = project
+        applyProjectDefaults(project)
     }
 
     /// Clearing only avoids stale options while `.task(id:)` reloads them.
