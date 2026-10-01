@@ -10,7 +10,7 @@ guard !appName.isEmpty, appName != AppDatabase.defaultAppSupportName else {
 }
 
 let database = try AppDatabase.openStandard(appName: appName)
-if try await database.dbQueue.read({ try Project.fetchCount($0) }) > 0 {
+if try database.dbQueue.read({ try Project.fetchCount($0) }) > 0 {
     print("\(appName) already has projects; not seeding")
     exit(0)
 }
@@ -127,7 +127,7 @@ let cliURL = try makeRepo(named: "sample-cli", commits: [
 let store = ProjectsStore(database: database)
 try await store.addProject(at: webURL)
 try await store.addProject(at: cliURL)
-let projects = try await database.dbQueue.read { try Project.order(Project.Columns.sortOrder).fetchAll($0) }
+let projects = try database.dbQueue.read { try Project.order(Project.Columns.sortOrder).fetchAll($0) }
 let web = projects[0]
 let cli = projects[1]
 
