@@ -72,7 +72,6 @@ struct SidebarView: View {
                     }
                 }
                 .listStyle(.sidebar)
-                .overlayScrollers()
                 .onAppear { syncSelectionFromStore() }
                 .onChange(of: selection) { oldValue, newValue in
                     // Deselecting, Cmd-clicking the selection, or clicking a task's mirror row adds nothing new; treat that as a revert.

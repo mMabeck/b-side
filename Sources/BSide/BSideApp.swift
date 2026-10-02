@@ -14,6 +14,9 @@ struct BSideApp: App {
         GhosttyResolvedTheme.resolveEagerly()
         // `NSApplication.shared`, not `NSApp`, which may be unset this early. Set synchronously: deferring risks a light-appearance flash on the first frame.
         NSApplication.shared.appearance = GhosttyResolvedTheme.shared.palette.preferredAppearance
+        // Overlay scrollers even with a mouse attached, unless the user explicitly chose "Always". Forcing
+        // `scrollerStyle` on a SwiftUI List's scroll view instead aborts AttributeGraph when SwiftUI resets it mid-update.
+        UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
 
         // Menu shortcuts must fire while a Ghostty terminal is first responder; see `MainMenuKeyRouter`.
         MainMenuKeyRouter.install()
