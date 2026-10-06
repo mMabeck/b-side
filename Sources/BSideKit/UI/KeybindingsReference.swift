@@ -105,6 +105,9 @@ public enum KeybindingsReference {
             KeybindingRow(title: "Show/Hide Left Sidebar", shortcut: WindowLayoutShortcut.leftSidebar),
             KeybindingRow(title: "Show/Hide Right Sidebar", shortcut: WindowLayoutShortcut.rightSidebar),
             KeybindingRow(title: "Show/Hide Terminal", shortcut: WindowLayoutShortcut.terminalDrawer),
+            KeybindingRow(title: "New Drawer Terminal", shortcut: WindowLayoutShortcut.newDrawerTerminal),
+            KeybindingRow(title: "Next Drawer Terminal", shortcut: WindowLayoutShortcut.nextDrawerTerminal),
+            KeybindingRow(title: "Previous Drawer Terminal", shortcut: WindowLayoutShortcut.previousDrawerTerminal),
         ]),
         KeybindingSection(title: "Terminal", rows: [
             KeybindingRow(title: "Close Task Terminal", shortcut: TerminalCloseShortcut.closeTask),

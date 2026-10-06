@@ -107,7 +107,7 @@ public enum SubagentStripRenderer {
         let inner = width - 2
         let title = run.taskLabel.isEmpty ? run.agent : "\(run.agent) · \(run.taskLabel)"
         let room = max(0, inner - 3)
-        let clippedTitle = String(title.prefix(room))
+        let clippedTitle = clip(title, width: room)
 
         let topLeft = isViewed ? "╔═ " : "┌─ "
         let topRight = isViewed ? "╗" : "┐"
@@ -116,7 +116,7 @@ public enum SubagentStripRenderer {
         let horizontal = isViewed ? "═" : "─"
         let vertical = isViewed ? "║" : "│"
 
-        let fillCount = max(0, inner - 3 - clippedTitle.count)
+        let fillCount = max(0, inner - 3 - cellWidth(of: clippedTitle))
         let titleStyle = isViewed ? SGR.bold + color : color
         var lines: [String] = []
         lines.append(
@@ -195,10 +195,52 @@ public enum SubagentStripRenderer {
     }
 
     static func fit(_ text: String, width: Int) -> String {
-        guard width > 0 else { return "" }
-        if text.count > width {
-            return String(text.prefix(width))
+        let clipped = clip(text, width: width)
+        return clipped + String(repeating: " ", count: max(0, width - cellWidth(of: clipped)))
+    }
+
+    /// Flattens newlines, tabs and other control characters to single spaces so a tool line
+    /// (e.g. a heredoc command) stays on one row, then clips to `width` terminal cells.
+    static func clip(_ text: String, width: Int) -> String {
+        var result = ""
+        var used = 0
+        var lastWasSpace = false
+        for character in text {
+            let isBreak = character.isWhitespace || character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+            if isBreak {
+                if lastWasSpace || result.isEmpty { continue }
+                lastWasSpace = true
+            } else {
+                lastWasSpace = false
+            }
+            let piece: Character = isBreak ? " " : character
+            let pieceWidth = cellWidth(of: piece)
+            guard used + pieceWidth <= width else { break }
+            result.append(piece)
+            used += pieceWidth
         }
-        return text + String(repeating: " ", count: width - text.count)
+        return result
+    }
+
+    static func cellWidth(of text: String) -> Int {
+        text.reduce(0) { $0 + cellWidth(of: $1) }
+    }
+
+    private static func cellWidth(of character: Character) -> Int {
+        guard let scalar = character.unicodeScalars.first else { return 0 }
+        if character.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }) { return 2 }
+        if character.unicodeScalars.contains("\u{FE0F}") && scalar.properties.isEmoji { return 2 }
+        return isEastAsianWide(scalar.value) ? 2 : 1
+    }
+
+    private static func isEastAsianWide(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,
+             0xA000...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60,
+             0xFFE0...0xFFE6, 0x20000...0x3FFFD:
+            return true
+        default:
+            return false
+        }
     }
 }

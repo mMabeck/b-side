@@ -33,6 +33,20 @@ struct SubagentStripRendererTests {
         #expect(labelLine.contains("more"))
     }
 
+    @Test("Multi-line and wide-glyph tool lines keep every card row on one line at the card's width")
+    func cardRowsStayAligned() {
+        let heredoc = "python3 - <<'PY'\n\ts=open('Package.swift').read()\n\t\ts=s.replace(...)\nPY"
+        let run = makeRun(id: "c1", label: "修复 🚀 strip", tools: [heredoc, "echo 🚀 構築"])
+        let result = SubagentStripRenderer.render(runs: [run], viewedChildId: nil, columns: 40, now: Date(timeIntervalSinceReferenceDate: 5))
+        let plainRows = result.lines.prefix(SubagentStripRenderer.cardRowCount).map {
+            $0.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+        }
+        for row in plainRows {
+            #expect(row.rangeOfCharacter(from: .newlines) == nil)
+            #expect(SubagentStripRenderer.cellWidth(of: row) == result.slots[0].columnRange.count)
+        }
+    }
+
     @Test("Each run state renders its own status row text", arguments: [
         (state: ChildRunState.active, now: 18.0, expectedSubstrings: ["working", "18s"]),
         (state: ChildRunState.blocked, now: 7.0, expectedSubstrings: ["waiting for you"]),

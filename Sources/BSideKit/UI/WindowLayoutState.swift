@@ -50,6 +50,13 @@ public final class WindowLayoutState: ObservableObject {
         }
     }
 
+    func setTerminalDrawer(_ key: TerminalDrawerKey, open: Bool) {
+        guard openTerminalDrawers.contains(key) != open else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            if open { openTerminalDrawers.insert(key) } else { openTerminalDrawers.remove(key) }
+        }
+    }
+
     /// At launch projects load before tasks, so "not live" doesn't mean deleted.
     func forgetTerminalDrawers(_ removed: Set<TerminalDrawerKey>) {
         guard !openTerminalDrawers.isDisjoint(with: removed) else { return }
