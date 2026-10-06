@@ -7,3 +7,8 @@ dist/
 assets/icon/icon-masked.png
 assets/icon/icon-plain.png
 dist-*/
+
+Vendor/libghostty/GhosttyKit.xcframework
+Vendor/libghostty/GhosttyKit.xcframework.stamp
+Vendor/libghostty/build/
+__pycache__/
