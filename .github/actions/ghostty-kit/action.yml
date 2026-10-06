@@ -35,4 +35,4 @@ runs:
     - name: Build GhosttyKit
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: ./scripts/build-ghostty.sh
+      run: ZIG="$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig" ./scripts/build-ghostty.sh

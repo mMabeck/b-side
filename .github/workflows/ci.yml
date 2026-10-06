@@ -12,6 +12,7 @@ on:
       - scripts/**
       - assets/**
       - .github/workflows/**
+      - .github/actions/**
   pull_request:
     paths: *code-paths
   workflow_dispatch:
