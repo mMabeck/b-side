@@ -51,14 +51,11 @@ final class TerminalDrawerModel: ObservableObject {
         if tabs.items.isEmpty { WindowLayoutState.shared.setTerminalDrawer(key, open: false) }
     }
 
-    func closeFocusedTerminal() -> Bool {
-        for (key, tabs) in tabsByKey {
-            if let host = tabs.items.first(where: \.hasKeyboardFocus) {
-                closeTerminal(host, for: key)
-                return true
-            }
-        }
-        return false
+    func closeFocusedTerminal(for key: TerminalDrawerKey?) -> Bool {
+        guard let key, WindowLayoutState.shared.openTerminalDrawers.contains(key),
+              let host = tabs(for: key).selected, host.hasKeyboardFocus else { return false }
+        closeTerminal(host, for: key)
+        return true
     }
 
     func openNewTerminal(store: ProjectsStore, layout: WindowLayoutState) {
