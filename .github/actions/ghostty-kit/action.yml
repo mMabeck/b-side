@@ -1,0 +1,38 @@
+name: Build GhosttyKit
+description: Installs Zig, then builds or restores Vendor/libghostty/GhosttyKit.xcframework
+
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          Vendor/libghostty/GhosttyKit.xcframework
+          Vendor/libghostty/GhosttyKit.xcframework.stamp
+        key: ghostty-kit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Vendor/libghostty/Ghostty.ref', 'Vendor/libghostty/Patches/**', 'Vendor/libghostty/Script/**', 'scripts/build-ghostty.sh') }}
+
+    - name: Install Zig 0.16.0
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        version=0.16.0
+        sha256=b23d70deaa879b5c2d486ed3316f7eaa53e84acf6fc9cc747de152450d401489
+        archive="zig-aarch64-macos-$version.tar.xz"
+        curl -fsSL -o "$RUNNER_TEMP/$archive" "https://ziglang.org/download/$version/$archive"
+        echo "$sha256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+        mkdir -p "$HOME/.local/zig"
+        tar -xJf "$RUNNER_TEMP/$archive" -C "$HOME/.local/zig"
+
+    - name: Install Metal Toolchain
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        if ! xcrun -f metal >/dev/null 2>&1 || ! xcrun metal --version >/dev/null 2>&1; then
+          xcodebuild -downloadComponent MetalToolchain
+        fi
+
+    - name: Build GhosttyKit
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: ./scripts/build-ghostty.sh

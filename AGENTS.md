@@ -10,7 +10,8 @@ worktrees. Visual identity is in [`docs/brand.md`](docs/brand.md).
   libghostty XCFramework is arm64).
 - SwiftUI + AppKit; structured concurrency, not Combine.
 - GRDB (SQLite) with explicit migrations and foreign-key cascades.
-- libghostty via `Lakr233/libghostty-spm`, pinned `exact:` in `Package.swift`.
+- libghostty: wrapper vendored in `Vendor/libghostty` (from libghostty-spm 1.6.20260922), with
+  `GhosttyKit.xcframework` built from upstream Ghostty at `Vendor/libghostty/Ghostty.ref`.
 - Tests use Swift Testing (`@Test`, `#expect`), not XCTest assertions.
 
 ## Layout
@@ -25,6 +26,8 @@ worktrees. Visual identity is in [`docs/brand.md`](docs/brand.md).
 | `BSideKit/Tasks/` | Worktree creation, Pi launch/resume, auto-rename, `.bside/config.json`. |
 | `BSideKit/Terminal/` | libghostty interop and theming. |
 | `BSideKit/Subagents/` | Loopback HTTP/JSONL feed of Pi child events, card strip, pane swap. |
+| `Vendor/libghostty/` | Vendored libghostty Swift wrapper, Ghostty pin (`Ghostty.ref`), patches and build scripts. |
+| `scripts/build-ghostty.sh` | Builds `Vendor/libghostty/GhosttyKit.xcframework` (gitignored) from upstream; stamp-skipped when unchanged. |
 | `scripts/bundle.sh` | Release build + `dist/B-Side.app` assembly. |
 | `VERSION`, `scripts/release.sh` | App version; bump, commit and tag a release (tag push publishes it). |
 | `.github/workflows/` | CI (build, test, launch smoke test) and tag-triggered GitHub Release. |
@@ -34,6 +37,7 @@ worktrees. Visual identity is in [`docs/brand.md`](docs/brand.md).
 ## Running it
 
 ```sh
+./scripts/build-ghostty.sh   # once (and after a Ghostty pin/patch change); needs Zig 0.16.0
 swift build
 ./scripts/bundle.sh && open dist/B-Side.app
 ```
@@ -105,7 +109,7 @@ swift test --filter GitCLITests
 
 - **Only `Terminal/GhosttyBridge.swift` may `import GhosttyTerminal`.** All
   libghostty interop stays there.
-- **Don't bump libghostty-spm incidentally.** Its embedding API is unstable
+- **Don't bump `Vendor/libghostty/Ghostty.ref` incidentally.** The embedding API is unstable
   upstream; a bump is a deliberate, reviewed change.
 - **Never relaunch, replace, or quit a running B-Side** — it may host the Pi
   session doing the work. Rebuild and let the user reopen it.

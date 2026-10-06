@@ -8,6 +8,7 @@ on:
       - Tests/**
       - Package.swift
       - Package.resolved
+      - Vendor/**
       - scripts/**
       - assets/**
       - .github/workflows/**
@@ -31,6 +32,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ghostty-kit
 
       - uses: actions/cache@v4
         with:
