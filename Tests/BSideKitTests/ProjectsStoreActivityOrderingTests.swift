@@ -35,6 +35,24 @@ struct ProjectsStoreActivityOrderingTests {
         return (store, project, taskA, taskB)
     }
 
+    @Test("A subagent entering its question tool plays one question alert and flags the task")
+    func subagentQuestionAlerts() async throws {
+        let (store, _, taskA, _) = try await makeStore()
+        var played: [TaskAlertKind] = []
+        store.playAlertSound = { played.append($0) }
+        let taskID = taskA.id!
+        let question = SubagentEvent.messageEnd(role: "assistant", stopReason: nil, errorMessage: nil, toolCalls: [
+            SubagentToolCall(id: "q1", name: "question", arguments: [:]),
+        ], text: nil)
+
+        store.subagentFeed.beginRun(taskId: taskID, childId: "c1", agent: "explorer", taskLabel: "x")
+        store.subagentFeed.ingest(taskId: taskID, childId: "c1", event: question)
+        store.subagentFeed.ingest(taskId: taskID, childId: "c1", event: .toolExecutionUpdate(toolCallId: "q1", toolName: "question"))
+
+        #expect(played == [.question])
+        #expect(store.taskIDsNeedingAttention.contains(taskID))
+    }
+
     @Test("movingToFront moves a tracked id to the front, leaving others' order, and is a no-op for an untracked id")
     func movingToFront() {
         #expect(ProjectsStore.movingToFront(2, in: [1, 2, 3]) == [2, 1, 3])
