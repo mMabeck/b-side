@@ -24,7 +24,7 @@ actor SyntaxHighlighter {
 
     private func loadedHLJS() -> JSValue? {
         if let hljs = context?.objectForKeyedSubscript("hljs"), !hljs.isUndefined { return hljs }
-        guard let directory = Bundle.module.url(forResource: "highlightjs", withExtension: nil),
+        guard let directory = BSideKitResources.bundle.url(forResource: "highlightjs", withExtension: nil),
               let context = JSContext() else { return nil }
         let languages = directory.appending(path: "languages")
         let languageFiles = (try? FileManager.default.contentsOfDirectory(at: languages, includingPropertiesForKeys: nil)) ?? []

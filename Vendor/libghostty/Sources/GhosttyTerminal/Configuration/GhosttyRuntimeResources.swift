@@ -12,13 +12,17 @@ public enum GhosttyRuntimeResources {
     /// Ghostty expects shell integration below this directory and its compiled
     /// terminfo database in a sibling `terminfo` directory.
     public static var directoryURL: URL? {
-        Bundle.module.url(forResource: "Ghostty", withExtension: nil)
+        resourceBundle.url(forResource: "Ghostty", withExtension: nil)
     }
 
     /// The compiled terminfo database exported to child shells by Ghostty.
     public static var terminfoDirectoryURL: URL? {
-        Bundle.module.url(forResource: "terminfo", withExtension: nil)
+        resourceBundle.url(forResource: "terminfo", withExtension: nil)
     }
+
+    private static let resourceBundle: Bundle =
+        Bundle.main.url(forResource: "libghostty_GhosttyTerminal", withExtension: "bundle").flatMap(Bundle.init(url:))
+            ?? Bundle.module
 
     static func configureEnvironment() {
         guard let path = directoryURL?.path else { return }
