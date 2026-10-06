@@ -5,9 +5,9 @@
 //  Created by Lakr233 on 2026/3/16.
 //
 
+import AppKit
 import Foundation
 import GhosttyKit
-import MSDisplayLink
 
 /// Shared terminal state and logic used by both UIKit and AppKit views.
 ///
@@ -46,6 +46,7 @@ final class TerminalSurfaceCoordinator {
     // MARK: - Platform Hooks
 
     var isAttached: () -> Bool = { false }
+    var displayLinkHost: () -> NSView? = { nil }
     var scaleFactor: () -> Double = { 2.0 }
     var viewSize: () -> (width: Double, height: Double) = { (0, 0) }
     var platformSetup: ((inout ghostty_surface_config_s) -> Void)?
@@ -97,14 +98,14 @@ final class TerminalSurfaceCoordinator {
     /// often than the screen can show and starves input handling under heavy
     /// output. The link paces draws to vsync instead, and is released after
     /// a stretch of idle frames so a quiet terminal costs no per-frame
-    /// wakeups at all. All instances share one platform link.
+    /// wakeups at all. The link follows its view's screen and display rate.
     ///
     /// The range floors at 60: letting the system drop to 30 while output
     /// streams read as flicker on a scrolling screen. ProMotion displays may
     /// go to 120.
-    private var displayLink: DisplayLink?
+    private var displayLink: CADisplayLink?
     private var idleFrameCount = 0
-    private static let displayLinkFrameRateRange = DisplayLinkFrameRateRange(
+    private static let displayLinkFrameRateRange = CAFrameRateRange(
         minimum: 60,
         maximum: 120,
         preferred: 120
@@ -582,14 +583,20 @@ final class TerminalSurfaceCoordinator {
         }
         idleFrameCount = 0
         guard displayLink == nil else { return }
-        let link = DisplayLink(preferredFrameRateRange: Self.displayLinkFrameRateRange)
-        link.delegatingObject(self)
+        guard let host = displayLinkHost() else { return }
+        let link = host.displayLink(
+            target: DisplayLinkTarget(coordinator: self),
+            selector: #selector(DisplayLinkTarget.fire)
+        )
+        link.preferredFrameRateRange = Self.displayLinkFrameRateRange
+        link.add(to: .main, forMode: .common)
         displayLink = link
         TerminalDebugLog.log(.lifecycle, "display link acquired")
     }
 
     private func releaseDisplayLink() {
-        guard displayLink != nil else { return }
+        guard let link = displayLink else { return }
+        link.invalidate()
         displayLink = nil
         idleFrameCount = 0
         TerminalDebugLog.log(.lifecycle, "display link released")
@@ -620,12 +627,16 @@ final class TerminalSurfaceCoordinator {
     }
 }
 
-extension TerminalSurfaceCoordinator: DisplayLinkDelegate {
-    // The shared CADisplayLink dispatches synchronously on the main run
-    // loop; the protocol just cannot say so.
-    nonisolated func synchronization(context _: DisplayLinkCallbackContext) {
-        MainActor.assumeIsolated {
-            tick()
-        }
+/// `CADisplayLink` retains its target; the weak hop keeps the link from
+/// holding the coordinator alive.
+private final class DisplayLinkTarget: NSObject {
+    private weak var coordinator: TerminalSurfaceCoordinator?
+
+    init(coordinator: TerminalSurfaceCoordinator) {
+        self.coordinator = coordinator
+    }
+
+    @MainActor @objc func fire() {
+        coordinator?.tick()
     }
 }
