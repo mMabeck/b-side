@@ -57,7 +57,7 @@ struct TerminalDrawerView: View {
                         addTerminal(for: key)
                     } label: {
                         Image(systemName: "plus")
-                            .font(.caption)
+                            .font(.callout.weight(.medium))
                             .padding(4)
                     }
                     .buttonStyle(.borderless)
@@ -139,7 +139,7 @@ private struct TerminalTabBar: View {
             Button {
                 add()
             } label: {
-                Image(systemName: "plus").font(.caption)
+                Image(systemName: "plus").font(.callout.weight(.medium))
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)

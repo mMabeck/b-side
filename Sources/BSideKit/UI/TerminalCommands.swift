@@ -15,6 +15,7 @@ public struct TerminalCommands: Commands {
             Button(focusedStore != nil ? "Close Task Terminal" : "Close") {
                 // Re-read at click time: a sheet or Settings may have become key since the menu was built.
                 CommandWindowRouting.close(NSApplication.shared.keyWindow, isTaskWindow: focusedStore != nil) {
+                    if TerminalDrawerModel.shared.closeFocusedTerminal() { return }
                     if case .task(let task, let project) = store.mainSelection {
                         store.closeTerminal(for: task, project: project)
                     }

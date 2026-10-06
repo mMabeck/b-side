@@ -51,6 +51,16 @@ final class TerminalDrawerModel: ObservableObject {
         if tabs.items.isEmpty { WindowLayoutState.shared.setTerminalDrawer(key, open: false) }
     }
 
+    func closeFocusedTerminal() -> Bool {
+        for (key, tabs) in tabsByKey {
+            if let host = tabs.items.first(where: \.hasKeyboardFocus) {
+                closeTerminal(host, for: key)
+                return true
+            }
+        }
+        return false
+    }
+
     func openNewTerminal(store: ProjectsStore, layout: WindowLayoutState) {
         guard let key = TerminalDrawerKey(store.mainSelection) else { return }
         addTerminal(for: key, directory: MainAreaView.resolvedDirectory(for: store))
