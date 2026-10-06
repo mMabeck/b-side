@@ -37,7 +37,7 @@ struct BSideApp: App {
         }
         .defaultSize(width: 1400, height: 900)
         // Not `.unifiedCompact`: on macOS 26 it pushes the floating sidebar below the toolbar and shrinks its buttons.
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowToolbarStyle(.unified(showsTitle: true))
         // `.contentMinSize`, not `.contentSize`, which fights the user resizing the window.
         .windowResizability(.contentMinSize)
         .commands {

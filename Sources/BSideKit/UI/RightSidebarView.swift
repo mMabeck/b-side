@@ -47,7 +47,6 @@ struct RightSidebarView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .navigationTitle("Source Control")
         .toolbar {
             if scStore.task != nil {
                 ToolbarItem(placement: .primaryAction) {

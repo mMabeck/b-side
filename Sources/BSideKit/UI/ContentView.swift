@@ -38,6 +38,18 @@ public struct ContentView: View {
         layout.isTerminalDrawerOpen(for: store.mainSelection)
     }
 
+    private var windowTitle: String {
+        switch store.mainSelection {
+        case .task(let task, _): task.name
+        case .project(let project): project.displayName
+        case .none: "B-Side"
+        }
+    }
+
+    private var windowSubtitle: String {
+        if case .task(_, let project) = store.mainSelection { project.displayName } else { "" }
+    }
+
     public var body: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             SidebarView(store: store)
@@ -65,8 +77,9 @@ public struct ContentView: View {
                     .allowsHitTesting(drawerOpen)
                     .clipped()
             }
+            .navigationTitle(windowTitle)
+            .navigationSubtitle(windowSubtitle)
             .toolbar {
-                // Without the title as flexible space, trailing items collapse leftwards.
                 ToolbarSpacer(.flexible)
                 ToolbarItem(placement: .primaryAction) {
                     Button {
