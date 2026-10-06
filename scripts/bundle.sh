@@ -53,7 +53,7 @@ mkdir -p "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/BSide"
 cp "$ICNS_PATH" "$APP_DIR/Contents/Resources/AppIcon.icns"
-# SwiftPM resource bundles (BSideKit's highlight.js) are looked up in Contents/Resources.
+# SwiftPM's generated accessor only checks the .app root, which breaks signing; code resolves these bundles from Contents/Resources itself.
 for resource_bundle in .build/release/*.bundle; do
     cp -R "$resource_bundle" "$APP_DIR/Contents/Resources/"
 done
