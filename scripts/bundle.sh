@@ -53,6 +53,10 @@ mkdir -p "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/BSide"
 cp "$ICNS_PATH" "$APP_DIR/Contents/Resources/AppIcon.icns"
+# SwiftPM resource bundles (BSideKit's highlight.js) are looked up in Contents/Resources.
+for resource_bundle in .build/release/*.bundle; do
+    cp -R "$resource_bundle" "$APP_DIR/Contents/Resources/"
+done
 
 cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

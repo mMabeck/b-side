@@ -1,5 +1,4 @@
 import AppKit
-import HighlightSwift
 import SwiftUI
 
 enum UnifiedDiffRenderer {
@@ -670,8 +669,6 @@ struct DiffPaneView: View {
         let palette: BSidePalette
     }
 
-    private static let highlighter = Highlight()
-
     var body: some View {
         DiffTextView(attributedText: displayed, palette: palette, focusedRange: focusedRange)
             .task(id: RenderKey(filePath: filePath, diffText: diffText, palette: palette)) {
@@ -697,43 +694,26 @@ struct DiffPaneView: View {
         let newRowIndices = rows.indices.filter { rows[$0].newLineNumber != nil }
         guard !oldRowIndices.isEmpty || !newRowIndices.isEmpty else { return }
 
-        // Strip stray `\r` (CRLF sources) so it doesn't inflate the leading-whitespace run `leadingTrim` measures.
+        // Strip stray `\r` (CRLF sources) so it isn't highlighted as part of a line.
         let oldText = oldRowIndices.map { rows[$0].text.replacingOccurrences(of: "\r", with: "") }.joined(separator: "\n")
         let newText = newRowIndices.map { rows[$0].text.replacingOccurrences(of: "\r", with: "") }.joined(separator: "\n")
-        let mode: HighlightMode = DiffLanguageDetector.language(forPath: filePath).map { .languageIgnoreIllegal($0) } ?? .automatic
-        let colors = DiffSyntaxHighlighter.colors(isDark: palette.isDark)
+        let language = DiffLanguageDetector.language(forPath: filePath)
+        let isDark = palette.isDark
 
-        // Sequential, not `async let`: `NSAttributedString` isn't Sendable across a child task boundary under strict concurrency.
-        let old = await Self.highlight(oldText, mode: mode, colors: colors)
+        let old = await SyntaxHighlighter.shared.colorRuns(for: oldText, language: language, isDark: isDark)
         guard !Task.isCancelled else { return }
-        let new = await Self.highlight(newText, mode: mode, colors: colors)
+        let new = await SyntaxHighlighter.shared.colorRuns(for: newText, language: language, isDark: isDark)
         guard !Task.isCancelled else { return }
 
         let rowTextLengths = rows.map { ($0.text as NSString).length }
         let colored = NSMutableAttributedString(attributedString: plain)
-        if let old {
-            let trim = DiffSyntaxHighlighter.leadingTrim(of: oldText)
+        for (runs, indices) in [(old, oldRowIndices), (new, newRowIndices)] {
+            guard let runs else { continue }
             DiffSyntaxHighlighter.applyColorRuns(
-                DiffSyntaxHighlighter.colorRunsByLine(in: old),
-                toRowIndices: Array(oldRowIndices.dropFirst(trim.droppedLines)),
-                rowTextLengths: rowTextLengths, rowRanges: rowRanges, leadingIndent: trim.indent, in: colored
-            )
-        }
-        if let new {
-            let trim = DiffSyntaxHighlighter.leadingTrim(of: newText)
-            DiffSyntaxHighlighter.applyColorRuns(
-                DiffSyntaxHighlighter.colorRunsByLine(in: new),
-                toRowIndices: Array(newRowIndices.dropFirst(trim.droppedLines)),
-                rowTextLengths: rowTextLengths, rowRanges: rowRanges, leadingIndent: trim.indent, in: colored
+                runs, toRowIndices: indices, rowTextLengths: rowTextLengths, rowRanges: rowRanges, in: colored
             )
         }
         guard !Task.isCancelled else { return }
         displayed = colored
-    }
-
-    private static func highlight(_ text: String, mode: HighlightMode, colors: HighlightColors) async -> NSAttributedString? {
-        guard !text.isEmpty else { return nil }
-        guard let result = try? await highlighter.request(text, mode: mode, colors: colors) else { return nil }
-        return NSAttributedString(result.attributedText)
     }
 }
