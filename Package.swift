@@ -13,10 +13,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
-        // Pinned exactly, not a range: the embedding API is explicitly unstable
-        // upstream. Bumping this is a deliberate,
-        // reviewed step, not an incidental `swift package update`.
-        .package(url: "https://github.com/Lakr233/libghostty-spm", exact: "1.6.20260922"),
+        // Vendored wrapper; the Ghostty pin is Vendor/libghostty/Ghostty.ref.
+        // Run scripts/build-ghostty.sh once to produce its xcframework.
+        .package(path: "Vendor/libghostty"),
     ],
     targets: [
         .executableTarget(
@@ -34,8 +33,8 @@ let package = Package(
             name: "BSideKit",
             dependencies: [
                 .product(name: "GRDB", package: "GRDB.swift"),
-                .product(name: "GhosttyTerminal", package: "libghostty-spm"),
-                .product(name: "GhosttyTheme", package: "libghostty-spm"),
+                .product(name: "GhosttyTerminal", package: "libghostty"),
+                .product(name: "GhosttyTheme", package: "libghostty"),
             ],
             resources: [
                 .copy("Resources/highlightjs"),
@@ -45,7 +44,7 @@ let package = Package(
             name: "BSideKitTests",
             dependencies: [
                 "BSideKit",
-                .product(name: "GhosttyTheme", package: "libghostty-spm"),
+                .product(name: "GhosttyTheme", package: "libghostty"),
             ]
         ),
     ]
