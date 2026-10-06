@@ -1,26 +1,21 @@
 import GhosttyTheme
 import SwiftUI
 
-/// A category sidebar rather than tabs: a tab bar's overflow menu items are disabled at this many panes.
 public struct SettingsView: View {
     @ObservedObject private var theme = GhosttyResolvedTheme.shared
-    @State private var selection: SettingsPane? = .general
+    @AppStorage("settings.selectedPane") private var selection = SettingsPane.general
 
     public init() {}
 
     public var body: some View {
-        NavigationSplitView {
-            List(SettingsPane.allCases, selection: $selection) { pane in
-                Label(pane.title, systemImage: pane.systemImage)
+        TabView(selection: $selection) {
+            ForEach(SettingsPane.allCases, id: \.self) { pane in
+                Tab(pane.title, systemImage: pane.systemImage, value: pane) {
+                    detail(for: pane)
+                }
             }
-            .navigationSplitViewColumnWidth(190)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            let pane = selection ?? .general
-            detail(for: pane)
-                .navigationTitle(pane.title)
         }
-        .frame(width: 920, height: 600)
+        .frame(width: 760, height: 560)
         .themedWindow(theme.palette)
     }
 
@@ -39,11 +34,8 @@ public struct SettingsView: View {
     }
 }
 
-private enum SettingsPane: String, CaseIterable, Identifiable {
+private enum SettingsPane: String, CaseIterable {
     case general, appearance, agent, titles, git, terminal, keybindings, notifications
-
-    // List tags rows by `id`; it must be `Self` to match the selection binding.
-    var id: Self { self }
 
     var title: String {
         switch self {
@@ -132,6 +124,7 @@ private struct AppearanceSettingsTab: View {
             HStack(alignment: .top, spacing: 16) {
                 ThemeList(selection: listSelection)
                     .frame(width: 220)
+                    .frame(maxHeight: .infinity)
 
                 VStack(alignment: .leading, spacing: 8) {
                     previewContent
@@ -140,7 +133,9 @@ private struct AppearanceSettingsTab: View {
                         .foregroundStyle(theme.palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .frame(maxHeight: .infinity)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
