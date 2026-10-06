@@ -343,6 +343,9 @@ public final class ProjectsStore {
 
     public init(database: AppDatabase) {
         self.database = database
+        subagentFeed.onRunBlocked = { [weak self] taskID in
+            self?.handleTerminalAlert(taskID: taskID, kind: .question, title: "Subagent question", body: "")
+        }
     }
 
     public func start() {

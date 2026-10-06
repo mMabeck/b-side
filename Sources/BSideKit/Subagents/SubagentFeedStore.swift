@@ -8,6 +8,8 @@ public final class SubagentFeedStore {
 
     public private(set) var runsByTask: [Int64: [ChildRun]] = [:]
 
+    public var onRunBlocked: (@MainActor (Int64) -> Void)?
+
     public init() {}
 
     public func runs(forTask taskId: Int64) -> [ChildRun] {
@@ -128,15 +130,20 @@ public final class SubagentFeedStore {
 
     private func mutate(taskId: Int64, childId: String, _ transform: (inout ChildRun) -> Void) {
         var runs = runsByTask[taskId] ?? []
+        var becameBlocked = false
         if let index = runs.firstIndex(where: { $0.id == childId }) {
+            let wasBlocked = runs[index].state == .blocked
             transform(&runs[index])
+            becameBlocked = !wasBlocked && runs[index].state == .blocked
         } else {
             Self.logger.notice("Event for unregistered child \(childId, privacy: .public); creating placeholder run")
             var run = ChildRun(id: childId, taskId: taskId, agent: "agent", taskLabel: "")
             transform(&run)
+            becameBlocked = run.state == .blocked
             runs.append(run)
         }
         runsByTask[taskId] = runs
+        if becameBlocked { onRunBlocked?(taskId) }
     }
 }
 
