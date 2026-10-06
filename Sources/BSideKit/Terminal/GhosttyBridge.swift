@@ -124,6 +124,9 @@ public enum GhosttyBridge {
     keybind = cmd+shift+r=unbind
     keybind = cmd+shift+d=unbind
     keybind = cmd+shift+u=unbind
+    keybind = cmd+t=unbind
+    keybind = ctrl+tab=unbind
+    keybind = ctrl+shift+tab=unbind
     \(digitUnbinds)
 
     """
@@ -206,6 +209,7 @@ public final class TerminalSurfaceHost: ObservableObject {
 
     /// Republished so `TerminalAlertBridge` can observe them without importing `GhosttyTerminal`.
     @Published public private(set) var bellCount: Int = 0
+    @Published public private(set) var title: String = ""
     @Published public private(set) var lastDesktopNotificationTitle: String?
     @Published public private(set) var lastDesktopNotificationBody: String?
     @Published public private(set) var lastDesktopNotificationAt: Date?
@@ -243,6 +247,10 @@ public final class TerminalSurfaceHost: ObservableObject {
         if let issue = state.controller.lastConfigurationIssue {
             Self.logger.error("ghostty config issue: \(issue, privacy: .public)")
         }
+
+        state.$title
+            .sink { [weak self] title in self?.title = title }
+            .store(in: &cancellables)
 
         state.$bellCount
             .dropFirst()
@@ -285,7 +293,6 @@ public final class TerminalSurfaceHost: ObservableObject {
         set { state.isSurfaceVisible = newValue }
     }
 
-    public var title: String { state.title }
 
     /// Replays once attached; see ``TerminalHostView`` for why focus is driven imperatively.
     public func focus() {
