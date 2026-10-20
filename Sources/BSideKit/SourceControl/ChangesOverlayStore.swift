@@ -39,8 +39,17 @@ public final class ChangesOverlayStore {
     private(set) var diffRows: [UnifiedDiffRenderer.Row] = []
     public private(set) var diffErrorMessage: String?
     public private(set) var branchName: String?
-    /// The task's baseline for `.all`/`.committed`, `"HEAD"` for `.uncommitted`.
+    /// The chosen base (with its commit step) for `.all`/`.committed`, `"HEAD"` for `.uncommitted`.
     public private(set) var baseRefLabel: String?
+    /// The commit that diffs actually run against: the merge-base of the chosen base and `HEAD`.
+    public private(set) var comparisonBase: String?
+    public private(set) var taskBaseline: String?
+    /// `nil` selects the task baseline.
+    public private(set) var selectedBaseRef: String?
+    public private(set) var baseOffset = 0
+    public private(set) var canStepBaseOlder = false
+    public private(set) var localRefs: [String] = []
+    public private(set) var remoteRefs: [String] = []
     public private(set) var showsFullFile = false
     /// Tracks collapsed rather than expanded folders so new folders appear expanded.
     public private(set) var collapsedFolderIDs: Set<String> = []
@@ -76,6 +85,11 @@ public final class ChangesOverlayStore {
         collapsedFolderIDs = []
         branchName = nil
         baseRefLabel = nil
+        comparisonBase = nil
+        taskBaseline = nil
+        selectedBaseRef = nil
+        baseOffset = 0
+        canStepBaseOlder = false
 
         let url = URL(fileURLWithPath: task.worktreePath)
         let watcher = WorktreeWatcher(worktreeURL: url) { [weak self] in
@@ -98,6 +112,34 @@ public final class ChangesOverlayStore {
         mode = newMode
         resetChangeNavigation()
         Task { await refresh() }
+    }
+
+    public func selectBase(_ ref: String?) {
+        guard ref != selectedBaseRef || baseOffset != 0 else { return }
+        selectedBaseRef = ref
+        baseOffset = 0
+        baseChanged()
+    }
+
+    public func stepBaseOlder() {
+        guard canStepBaseOlder else { return }
+        baseOffset += 1
+        baseChanged()
+    }
+
+    public func stepBaseNewer() {
+        guard baseOffset > 0 else { return }
+        baseOffset -= 1
+        baseChanged()
+    }
+
+    private func baseChanged() {
+        resetChangeNavigation()
+        Task { await refresh() }
+    }
+
+    private func effectiveRef(_ base: String) -> String {
+        baseOffset == 0 ? base : "\(base)~\(baseOffset)"
     }
 
     public func setShowsFullFile(_ newValue: Bool) {
@@ -251,27 +293,53 @@ public final class ChangesOverlayStore {
 
         async let branchTask = GitCLI.currentBranch(at: worktreeURL)
         let baseline = await TaskBaseline.resolved(task: task, at: worktreeURL)
+        async let refsTask = GitCLI.localAndRemoteRefs(at: worktreeURL)
+        var chosenBase = selectedBaseRef ?? baseline
+        var offset = baseOffset
+        while offset > 0, let base = chosenBase,
+              !(await GitCLI.commitExists("\(base)~\(offset)", at: worktreeURL)) {
+            offset -= 1
+        }
+        if let base = chosenBase, !(await GitCLI.commitExists(base, at: worktreeURL)) {
+            chosenBase = baseline
+            offset = 0
+            selectedBaseRef = nil
+        }
+        let refs = await refsTask
+        let stepRef = chosenBase.map { "\($0)~\(offset + 1)" }
+        let canStepOlder: Bool
+        if let stepRef { canStepOlder = await GitCLI.commitExists(stepRef, at: worktreeURL) } else { canStepOlder = false }
         guard generation == refreshGeneration else { return }
+
+        baseOffset = offset
+        taskBaseline = baseline
+        localRefs = refs.local
+        remoteRefs = refs.remote
+        canStepBaseOlder = mode != .uncommitted && canStepOlder
 
         let newFiles: [ChangesTreeFile]
         do {
             switch mode {
-            case .all:
-                baseRefLabel = baseline
-                guard let baseline else {
+            case .all, .committed:
+                guard let chosenBase else {
+                    baseRefLabel = nil
+                    comparisonBase = nil
                     newFiles = []
                     break
                 }
-                newFiles = try await GitCLI.workingTreeChanges(against: baseline, at: worktreeURL).map(Self.treeFile)
-            case .committed:
-                baseRefLabel = baseline
-                guard let baseline else {
-                    newFiles = []
-                    break
+                let ref = effectiveRef(chosenBase)
+                let base = await GitCLI.mergeBase(ref, "HEAD", at: worktreeURL) ?? ref
+                guard generation == refreshGeneration else { return }
+                baseRefLabel = ref
+                comparisonBase = base
+                if mode == .all {
+                    newFiles = try await GitCLI.workingTreeChanges(against: base, at: worktreeURL).map(Self.treeFile)
+                } else {
+                    newFiles = try await GitCLI.branchChanges(since: base, at: worktreeURL).map(Self.treeFile)
                 }
-                newFiles = try await GitCLI.branchChanges(since: baseline, at: worktreeURL).map(Self.treeFile)
             case .uncommitted:
                 baseRefLabel = "HEAD"
+                comparisonBase = "HEAD"
                 newFiles = try await GitCLI.workingTreeChanges(against: "HEAD", at: worktreeURL).map(Self.treeFile)
             }
         } catch {
@@ -330,12 +398,12 @@ public final class ChangesOverlayStore {
             } else {
                 switch requestedMode {
                 case .all, .uncommitted:
-                    let ref = baseRefLabel ?? "HEAD"
+                    let ref = comparisonBase ?? "HEAD"
                     diff = try await GitCLI.workingTreeDiff(
                         for: selectedPath, origPath: file.origPath, against: ref, fullFile: showsFullFile, at: worktreeURL
                     )
                 case .committed:
-                    guard let baseline = baseRefLabel else { return }
+                    guard let baseline = comparisonBase else { return }
                     diff = try await GitCLI.branchDiff(
                         for: selectedPath, origPath: file.origPath, since: baseline, fullFile: showsFullFile, at: worktreeURL
                     )

@@ -108,10 +108,7 @@ struct ChangesOverlaySheet: View {
                 Text(branchName)
                     .font(.callout.weight(.medium))
             }
-            if let baseRefLabel = store.baseRefLabel {
-                Text("vs \(Self.shortRef(baseRefLabel))")
-                    .font(.callout)
-            }
+            baseControls
             Spacer()
             if !store.files.isEmpty {
                 Text("\(store.files.count) file\(store.files.count == 1 ? "" : "s"), +\(store.totalAdded) \u{2212}\(store.totalRemoved)")
@@ -124,6 +121,51 @@ struct ChangesOverlaySheet: View {
         .padding(.trailing, 16)
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
+    }
+
+    private var baseControls: some View {
+        HStack(spacing: 4) {
+            Text("vs")
+                .font(.callout)
+            Menu(store.baseRefLabel.map(Self.shortRef) ?? "No base") {
+                let baseline = store.taskBaseline
+                Button("\(baseline.map(Self.shortRef) ?? "Task start") (task base)") { store.selectBase(nil) }
+                    .disabled(baseline == nil)
+                Button("HEAD") { store.selectBase("HEAD") }
+                if !store.localRefs.isEmpty {
+                    Section("Local branches") {
+                        ForEach(store.localRefs, id: \.self) { ref in
+                            Button(ref) { store.selectBase(ref) }
+                        }
+                    }
+                }
+                if !store.remoteRefs.isEmpty {
+                    Section("Remote branches") {
+                        ForEach(store.remoteRefs, id: \.self) { ref in
+                            Button(ref) { store.selectBase(ref) }
+                        }
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(store.mode == .uncommitted)
+            .accessibilityLabel("Compare against")
+            Button { store.stepBaseNewer() } label: {
+                Image(systemName: "chevron.up")
+            }
+            .help("Compare against a newer commit")
+            .accessibilityLabel("Newer base commit")
+            .disabled(store.mode == .uncommitted || store.baseOffset == 0)
+            Button { store.stepBaseOlder() } label: {
+                Image(systemName: "chevron.down")
+            }
+            .help("Compare against the previous commit")
+            .accessibilityLabel("Older base commit")
+            .disabled(store.mode == .uncommitted || !store.canStepBaseOlder)
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
     }
 
     private static func shortRef(_ ref: String) -> String {
@@ -417,7 +459,7 @@ struct ChangesOverlaySheet: View {
     private static let logger = Logger(subsystem: "dev.mabeck.bside", category: "changes-overlay")
 
     private func openDiffInVSCode(file: ChangesTreeFile, codePath: String) {
-        guard let baseRefLabel = store.baseRefLabel else { return }
+        guard let baseRefLabel = store.comparisonBase else { return }
         let worktreeURL = URL(fileURLWithPath: task.worktreePath)
         let fileName = (file.path as NSString).lastPathComponent
         let mode = store.mode

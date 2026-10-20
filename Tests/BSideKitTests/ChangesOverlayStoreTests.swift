@@ -44,4 +44,40 @@ import Testing
         #expect(store.selectedPath == "src/ui/a.swift")
         #expect(store.collapsedFolderIDs.isEmpty)
     }
+
+    @Test func chosenBaseAndCommitStepsDriveTheComparison() async throws {
+        let root = try TestRepo.makeTempDirectory()
+        defer { TestRepo.removeTempDirectory(root) }
+        let repo = try await TestRepo.makeRepo(in: root)
+        let first = try await GitCLI.runText(["rev-parse", "HEAD"], in: repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        for name in ["a.txt", "b.txt"] {
+            try "x\n".write(to: repo.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            _ = try await GitCLI.run(["add", "."], in: repo)
+            _ = try await GitCLI.run(["commit", "-m", name], in: repo)
+        }
+
+        let store = ChangesOverlayStore()
+        store.present(task: TaskRecord(
+            projectId: 1, name: "t", branchName: "main", branchCreatedByApp: false,
+            worktreePath: repo.path, harness: "pi", permissionLevel: "default", baseCommit: first
+        ))
+        defer { store.dismiss() }
+        try await waitUntil { store.loadState == .loaded && store.files.count == 2 }
+        #expect(store.taskBaseline == first)
+        #expect(store.localRefs == ["main"])
+
+        store.selectBase("HEAD")
+        try await waitUntil { store.files.isEmpty && store.baseRefLabel == "HEAD" }
+        #expect(store.canStepBaseOlder)
+
+        store.stepBaseOlder()
+        try await waitUntil { store.baseRefLabel == "HEAD~1" && store.files.count == 1 }
+        store.stepBaseOlder()
+        try await waitUntil { store.baseRefLabel == "HEAD~2" && store.files.count == 2 }
+        #expect(!store.canStepBaseOlder)
+
+        store.selectBase(nil)
+        try await waitUntil { store.baseRefLabel == first }
+        #expect(store.baseOffset == 0)
+    }
 }
