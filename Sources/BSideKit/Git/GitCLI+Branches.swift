@@ -24,6 +24,22 @@ extension GitCLI {
             .filter { !$0.isEmpty && !$0.hasSuffix("/HEAD") }
     }
 
+    static func localAndRemoteRefs(at path: URL) async -> (local: [String], remote: [String]) {
+        async let local = try? localBranches(at: path)
+        async let remote = try? remoteTrackingBranches(at: path)
+        return (await local ?? [], await remote ?? [])
+    }
+
+    static func commitExists(_ rev: String, at path: URL) async -> Bool {
+        (try? await run(["rev-parse", "--verify", "--quiet", "\(rev)^{commit}"], in: path)) != nil
+    }
+
+    static func mergeBase(_ first: String, _ second: String, at path: URL) async -> String? {
+        guard let output = try? await runText(["merge-base", first, second], in: path) else { return nil }
+        let sha = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sha.isEmpty ? nil : sha
+    }
+
     public static func branchExists(_ branch: String, at path: URL) async throws -> Bool {
         do {
             _ = try await run(["show-ref", "--verify", "--quiet", "refs/heads/\(branch)"], in: path)
