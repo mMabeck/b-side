@@ -95,22 +95,22 @@ struct TaskWorktreeServiceTests {
         #expect(FileManager.default.fileExists(atPath: result.worktreePath))
     }
 
-    @Test("createWorktree copies loose ignored files like .env but not ignored directories")
-    func copiesIgnoredFilesUsingTheLooseRule() async throws {
+    @Test("createWorktree copies only ignored files matched by .worktreeinclude")
+    func copiesOnlyIncludedIgnoredFiles() async throws {
         let root = try TestRepo.makeTempDirectory()
         defer { TestRepo.removeTempDirectory(root) }
 
         let repoURL = try await TestRepo.makeRepo(in: root)
-        try "node_modules/\n.env\n".write(
-            to: repoURL.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8
+        try writeFiles(
+            [".gitignore": ".env*\nnode_modules/\n", ".worktreeinclude": ".env\n"],
+            in: repoURL
         )
         _ = try await GitCLI.run(["add", ".gitignore"], in: repoURL)
         _ = try await GitCLI.run(["commit", "-m", "gitignore"], in: repoURL)
-
-        let nodeModules = repoURL.appendingPathComponent("node_modules/pkg", isDirectory: true)
-        try FileManager.default.createDirectory(at: nodeModules, withIntermediateDirectories: true)
-        try "console.log(1)".write(to: nodeModules.appendingPathComponent("index.js"), atomically: true, encoding: .utf8)
-        try "SECRET=1\n".write(to: repoURL.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        try writeFiles(
+            [".env": "SECRET=1\n", ".env.worktree": "PORT=1\n", "node_modules/pkg/index.js": "1"],
+            in: repoURL
+        )
 
         let project = Project(id: 1, path: repoURL.path, displayName: "repo", baseRef: "main")
         let result = try await TaskWorktreeService.createWorktree(
@@ -121,7 +121,64 @@ struct TaskWorktreeServiceTests {
 
         #expect(result.copiedIgnoredFiles == [".env"])
         #expect(FileManager.default.fileExists(atPath: "\(result.worktreePath)/.env"))
-        #expect(FileManager.default.fileExists(atPath: "\(result.worktreePath)/node_modules/pkg/index.js") == false)
+        #expect(FileManager.default.fileExists(atPath: "\(result.worktreePath)/.env.worktree") == false)
+    }
+
+    @Test("copyIgnoredFiles copies nothing without .worktreeinclude")
+    func copiesNothingWithoutIncludeFile() async throws {
+        let root = try TestRepo.makeTempDirectory()
+        defer { TestRepo.removeTempDirectory(root) }
+
+        let repoURL = try await TestRepo.makeRepo(in: root)
+        try writeFiles([".gitignore": ".env\n"], in: repoURL)
+        _ = try await GitCLI.run(["add", ".gitignore"], in: repoURL)
+        _ = try await GitCLI.run(["commit", "-m", "gitignore"], in: repoURL)
+        try writeFiles([".env": "SECRET=1\n"], in: repoURL)
+        let destination = root.appendingPathComponent("dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        let copied = try await TaskWorktreeService.copyIgnoredFiles(from: repoURL, to: destination)
+
+        #expect(copied.isEmpty)
+    }
+
+    @Test("copyIgnoredFiles honours subdirectory and glob patterns but skips tracked and non-ignored files")
+    func copiesGlobMatchesOnly() async throws {
+        let root = try TestRepo.makeTempDirectory()
+        defer { TestRepo.removeTempDirectory(root) }
+
+        let repoURL = try await TestRepo.makeRepo(in: root)
+        try writeFiles(
+            [
+                ".gitignore": "*.local\nconfig/*.key\n",
+                ".worktreeinclude": "*.local\nconfig/*.key\nREADME.md\nnotes.txt\n",
+                "tracked.local": "tracked\n",
+            ],
+            in: repoURL
+        )
+        _ = try await GitCLI.run(["add", "-f", ".gitignore", "tracked.local"], in: repoURL)
+        _ = try await GitCLI.run(["commit", "-m", "ignore rules"], in: repoURL)
+        try writeFiles(
+            ["app/dev.local": "a", "config/db.key": "b", "config/other.txt": "c", "notes.txt": "d"],
+            in: repoURL
+        )
+        let destination = root.appendingPathComponent("dest", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        let copied = try await TaskWorktreeService.copyIgnoredFiles(from: repoURL, to: destination)
+
+        #expect(Set(copied) == ["app/dev.local", "config/db.key"])
+        #expect(FileManager.default.fileExists(atPath: destination.appendingPathComponent("app/dev.local").path))
+    }
+
+    private func writeFiles(_ files: [String: String], in directory: URL) throws {
+        for (path, contents) in files {
+            let url = directory.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try contents.write(to: url, atomically: true, encoding: .utf8)
+        }
     }
 
     @Test("attaching to a branch already checked out elsewhere is surfaced as a typed error")

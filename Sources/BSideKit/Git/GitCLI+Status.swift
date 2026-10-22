@@ -18,6 +18,17 @@ extension GitCLI {
         return paths
     }
 
+    /// Loose ignored files that also match a gitignore-syntax include file, with git doing the pattern matching.
+    public static func looseIgnoredFiles(at path: URL, matchingPatternsIn includeFile: URL) async throws -> [String] {
+        guard FileManager.default.fileExists(atPath: includeFile.path) else { return [] }
+        let data = try await run(
+            ["ls-files", "--others", "--ignored", "-z", "--exclude-from=\(includeFile.path)"],
+            in: path
+        )
+        let matched = Set(splitNulDelimited(data))
+        return try await looseIgnoredFiles(at: path).filter(matched.contains)
+    }
+
     public static func isWorkingTreeDirty(at path: URL) async throws -> Bool {
         let data = try await run(["status", "--porcelain", "-z"], in: path)
         return !data.isEmpty

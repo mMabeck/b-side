@@ -23,7 +23,7 @@ worktrees. Visual identity is in [`docs/brand.md`](docs/brand.md).
 | `BSideKit/Git/` | `GitCLI`, a thin wrapper over the `git` binary. |
 | `BSideKit/Persistence/` | `AppDatabase`, `Migrations`. |
 | `BSideKit/State/` | `ProjectsStore`: project/task selection. |
-| `BSideKit/Tasks/` | Worktree creation, Pi launch/resume, auto-rename, `.bside/config.json`. |
+| `BSideKit/Tasks/` | Worktree creation (copies git-ignored files matched by the project's `.worktreeinclude`, nothing without one), Pi launch/resume, auto-rename, `.bside/config.json`. |
 | `BSideKit/Terminal/` | libghostty interop and theming. |
 | `BSideKit/Subagents/` | Loopback HTTP/JSONL feed of Pi child events, card strip, pane swap. |
 | `Vendor/libghostty/` | Vendored libghostty Swift wrapper, Ghostty pin (`Ghostty.ref`), patches and build scripts. |
