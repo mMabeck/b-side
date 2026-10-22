@@ -223,7 +223,10 @@ public enum TaskWorktreeService {
 
     @discardableResult
     public static func copyIgnoredFiles(from projectURL: URL, to worktreeURL: URL) async throws -> [String] {
-        let relativePaths = try await GitCLI.looseIgnoredFiles(at: projectURL)
+        let relativePaths = try await GitCLI.looseIgnoredFiles(
+            at: projectURL,
+            matchingPatternsIn: projectURL.appendingPathComponent(".worktreeinclude")
+        )
         let fileManager = FileManager.default
         var copied: [String] = []
         for relativePath in relativePaths {
