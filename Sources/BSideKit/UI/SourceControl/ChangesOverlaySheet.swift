@@ -24,22 +24,10 @@ struct ChangesOverlaySheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                infoBar
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .navigationTitle("Changes")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    modePicker
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
+        VStack(spacing: 0) {
+            infoBar
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(
             minWidth: Self.minSize.width, idealWidth: Self.idealSize.width,
@@ -114,11 +102,12 @@ struct ChangesOverlaySheet: View {
                 Text("\(store.files.count) file\(store.files.count == 1 ? "" : "s"), +\(store.totalAdded) \u{2212}\(store.totalRemoved)")
                     .font(.system(.callout, design: .monospaced))
             }
+            modePicker
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
         }
         .foregroundStyle(theme.palette.textSecondary)
-        // Leading inset matches the system title's indent past the window's traffic lights.
-        .padding(.leading, 80)
-        .padding(.trailing, 16)
+        .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
     }
