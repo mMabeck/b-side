@@ -51,6 +51,7 @@ public enum GitCLI {
             // `--no-optional-locks`: git's optional index lock rewrites `index` on every refresh, retriggering `WorktreeWatcher` in a loop.
             process.arguments = ["git", "--no-optional-locks"] + arguments
             process.currentDirectoryURL = directory
+            process.environment = environment()
 
             let stdout = Pipe()
             let stderr = Pipe()
