@@ -43,13 +43,11 @@ extension GitCLI {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["git"] + args
         process.currentDirectoryURL = directory
-        if !env.isEmpty {
-            var environment = ProcessInfo.processInfo.environment
-            for (key, value) in env {
-                environment[key] = value
-            }
-            process.environment = environment
+        var processEnvironment = environment()
+        for (key, value) in env {
+            processEnvironment[key] = value
         }
+        process.environment = processEnvironment
 
         let pipe = Pipe()
         process.standardOutput = pipe
