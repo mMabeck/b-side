@@ -19,6 +19,14 @@ public struct EditorCommands: Commands {
                 }
                 .keyboardShortcut(EditorShortcut.openInEditor)
                 .disabled(Self.targetFolder(selection: store.mainSelection) == nil)
+
+                Button("Open in Finder") {
+                    if let folder = Self.targetFolder(selection: store.mainSelection) {
+                        NSWorkspace.shared.open(folder)
+                    }
+                }
+                .keyboardShortcut(EditorShortcut.openInFinder)
+                .disabled(Self.targetFolder(selection: store.mainSelection) == nil)
             }
             .disabled(focusedStore == nil)
         }
@@ -36,7 +44,8 @@ public struct EditorCommands: Commands {
     }
 }
 
-/// Shift+Cmd+O has no default Ghostty binding, so no `appOwnedKeybinds` entry is needed.
+/// Neither has a default Ghostty binding, so no `appOwnedKeybinds` entry is needed.
 public enum EditorShortcut {
     public static let openInEditor = KeyboardShortcut("o", modifiers: [.command, .shift])
+    public static let openInFinder = KeyboardShortcut("r", modifiers: [.command, .option])
 }

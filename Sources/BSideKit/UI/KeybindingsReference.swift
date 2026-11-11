@@ -113,6 +113,7 @@ public enum KeybindingsReference {
             KeybindingRow(title: "Close Task Terminal", shortcut: TerminalCloseShortcut.closeTask),
             KeybindingRow(title: "Restart Pi Session", shortcut: TerminalCloseShortcut.restartSession),
             KeybindingRow(title: "Open in VS Code", shortcut: EditorShortcut.openInEditor),
+            KeybindingRow(title: "Open in Finder", shortcut: EditorShortcut.openInFinder),
         ]),
         KeybindingSection(title: "Subagents", rows: [
             KeybindingRow(title: "Show Main Terminal", shortcut: SubagentSwapShortcut.showMain),
