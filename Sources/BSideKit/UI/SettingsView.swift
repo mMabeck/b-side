@@ -66,10 +66,20 @@ private enum SettingsPane: String, CaseIterable {
 
 private struct GeneralSettingsTab: View {
     @AppStorage("settings.general.launchAtLogin") private var launchAtLogin = false
+    @AppStorage(AutoArchiveSettings.daysKey) private var autoArchiveDays = 0
 
     var body: some View {
         Form {
             Toggle("Launch at Login", isOn: $launchAtLogin)
+            Section {
+                Picker("Archive inactive tasks after", selection: $autoArchiveDays) {
+                    ForEach(AutoArchiveSettings.dayOptions, id: \.self) { days in
+                        Text(AutoArchiveSettings.label(forDays: days)).tag(days)
+                    }
+                }
+            } footer: {
+                Text("Archived tasks are only hidden from the sidebar. Their worktree and branch stay on disk.")
+            }
         }
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
