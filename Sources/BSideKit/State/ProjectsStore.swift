@@ -335,6 +335,7 @@ public final class ProjectsStore {
     private let database: AppDatabase
     private var observationTask: Task<Void, Never>?
     private var stripPruneTask: Task<Void, Never>?
+    private var autoArchiveTask: Task<Void, Never>?
     private var appActivationObserver: NSObjectProtocol?
     private var refsWatchers: [Int64: ProjectRefsWatcher] = [:]
     /// Guards against a ref change piling up a second concurrent git call for the same task.
@@ -407,6 +408,10 @@ public final class ProjectsStore {
                 guard !Task.isCancelled else { return }
                 self?.pruneAgedOutStripPanes()
             }
+        }
+
+        autoArchiveTask = Task { [weak self] in
+            await self?.runAutoArchiveLoop()
         }
 
         TaskAlertNotificationCenter.shared.activateIfSupported()
@@ -523,6 +528,8 @@ public final class ProjectsStore {
         subagentServer?.stop()
         subagentServer = nil
         stripPruneTask?.cancel()
+        autoArchiveTask?.cancel()
+        autoArchiveTask = nil
         stripPruneTask = nil
         if let appActivationObserver {
             NotificationCenter.default.removeObserver(appActivationObserver)
@@ -707,6 +714,58 @@ public final class ProjectsStore {
             _ = try TaskRecord.deleteOne(db, key: id)
         }
         discardBusyAndUnread(id)
+    }
+
+    static func tasksToAutoArchive(
+        _ tasks: [TaskRecord],
+        now: Date,
+        days: Int,
+        excluding excludedIDs: Set<Int64>
+    ) -> [TaskRecord] {
+        guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return [] }
+        return tasks.filter { task in
+            guard let id = task.id, !excludedIDs.contains(id), let last = task.lastActivityAt else { return false }
+            return last < cutoff
+        }
+    }
+
+    /// Hides stale tasks only; worktrees and branches stay. Idle open terminals are archived like the manual Archive action, which purges their hosts.
+    private func autoArchiveInactiveTasks() async {
+        let days = UserDefaults.standard.integer(forKey: AutoArchiveSettings.daysKey)
+        var excluded = busyTaskIDs
+        if case .task(let task, _) = mainSelection, let id = task.id { excluded.insert(id) }
+        if let selectedTaskID { excluded.insert(selectedTaskID) }
+        for project in projects {
+            guard let projectID = project.id else { continue }
+            let stale = Self.tasksToAutoArchive(
+                tasksByProject[projectID] ?? [], now: Date(), days: days, excluding: excluded
+            )
+            for task in stale {
+                guard let id = task.id, !busyTaskIDs.contains(id), id != selectedTaskID else { continue }
+                do {
+                    try await archiveTask(task, project: project, removeWorktree: false)
+                } catch {
+                    Self.logger.error("Auto-archive failed: \(error, privacy: .public)")
+                }
+            }
+        }
+    }
+
+    private func runAutoArchiveLoop() async {
+        let changes = Task { [weak self] in
+            var lastDays = UserDefaults.standard.integer(forKey: AutoArchiveSettings.daysKey)
+            for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
+                let days = UserDefaults.standard.integer(forKey: AutoArchiveSettings.daysKey)
+                guard days != lastDays else { continue }
+                lastDays = days
+                await self?.autoArchiveInactiveTasks()
+            }
+        }
+        defer { changes.cancel() }
+        while !Task.isCancelled {
+            if !projects.isEmpty { await autoArchiveInactiveTasks() }
+            try? await Task.sleep(for: .seconds(3600))
+        }
     }
 
     private func discardBusyAndUnread(_ taskId: Int64) {
