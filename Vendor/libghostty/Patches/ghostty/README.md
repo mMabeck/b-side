@@ -226,6 +226,13 @@ to move back.
   "unsupported" for ios, the simulator, maccatalyst and visionos, and every
   one of those slices died translating CoreGraphics (`CGPath.h:392: error:
   blocks are not enabled`) — the 2026-09-14 and 09-21 build failures.
+- `0018-main-thread-displaylink.patch` — backport of upstream `81598385d`
+  (#14691, discussion #14150): CVDisplayLink start/stop/re-target only on the
+  main thread (new `renderer/DisplayLink.zig`, dispatched via the main
+  libdispatch queue), so a display change can no longer deadlock
+  `CVDisplayLinkStop` and freeze the app. Cut against the tree after
+  0001-0016; resolve against upstream main-thread-fix once the pin passes
+  `81598385d`, then delete this patch.
 
 Dropped once upstream carried them: `0014-free-text-signature.patch`
 (`ghostty_surface_free_text` taking the surface, upstream `4803d58b`). A
