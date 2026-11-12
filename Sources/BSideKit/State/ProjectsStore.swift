@@ -763,7 +763,11 @@ public final class ProjectsStore {
         }
         defer { changes.cancel() }
         while !Task.isCancelled {
-            if !projects.isEmpty { await autoArchiveInactiveTasks() }
+            guard !tasksByProject.isEmpty else {
+                try? await Task.sleep(for: .seconds(5))
+                continue
+            }
+            await autoArchiveInactiveTasks()
             try? await Task.sleep(for: .seconds(3600))
         }
     }
