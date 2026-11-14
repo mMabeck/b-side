@@ -84,6 +84,16 @@ public struct ContentView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         if let folder = EditorCommands.targetFolder(selection: store.mainSelection) {
+                            NSWorkspace.shared.open(folder)
+                        }
+                    } label: {
+                        Label("Open in Finder", systemImage: "folder")
+                    }
+                    .disabled(EditorCommands.targetFolder(selection: store.mainSelection) == nil)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        if let folder = EditorCommands.targetFolder(selection: store.mainSelection) {
                             editorLauncher.openFolder(folder)
                         }
                     } label: {
@@ -140,6 +150,7 @@ public struct ContentView: View {
         "Add Project": ProjectCommandShortcut.addProject,
         "Show Sidebar": WindowLayoutShortcut.leftSidebar,
         "Hide Sidebar": WindowLayoutShortcut.leftSidebar,
+        "Open in Finder": EditorShortcut.openInFinder,
         "Open in VS Code": EditorShortcut.openInEditor,
         "Show Terminal": WindowLayoutShortcut.terminalDrawer,
         "Hide Terminal": WindowLayoutShortcut.terminalDrawer,
