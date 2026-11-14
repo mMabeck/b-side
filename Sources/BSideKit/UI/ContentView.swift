@@ -89,28 +89,28 @@ public struct ContentView: View {
                     } label: {
                         Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
-                    .help("Open in VS Code (⇧⌘O)")
-                    .accessibilityLabel("Open in VS Code")
                     .disabled(EditorCommands.targetFolder(selection: store.mainSelection) == nil)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         layout.toggleTerminalDrawer(for: store.mainSelection)
                     } label: {
-                        Label("Toggle Terminal", systemImage: "terminal")
+                        Label(drawerOpen ? "Hide Terminal" : "Show Terminal", systemImage: "terminal")
                     }
-                    .help(drawerOpen ? "Hide Terminal (⌘æ)" : "Show Terminal (⌘æ)")
-                    .accessibilityLabel(drawerOpen ? "Hide Terminal" : "Show Terminal")
                     .disabled(store.mainSelection == .none)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         layout.toggleRightSidebar()
                     } label: {
-                        Label("Toggle Right Sidebar", systemImage: "sidebar.trailing")
+                        Label(
+                            layout.rightSidebarCollapsed ? "Show Right Sidebar" : "Hide Right Sidebar",
+                            systemImage: "sidebar.trailing"
+                        )
                     }
                 }
             }
+            .toolbarTooltips(Self.toolbarShortcuts)
         }
         .task {
             store.start()
@@ -135,6 +135,18 @@ public struct ContentView: View {
             }
         }
     }
+
+    private static let toolbarShortcuts: [String: KeyboardShortcut] = [
+        "Add Project": ProjectCommandShortcut.addProject,
+        "Show Sidebar": WindowLayoutShortcut.leftSidebar,
+        "Hide Sidebar": WindowLayoutShortcut.leftSidebar,
+        "Open in VS Code": EditorShortcut.openInEditor,
+        "Show Terminal": WindowLayoutShortcut.terminalDrawer,
+        "Hide Terminal": WindowLayoutShortcut.terminalDrawer,
+        "Show Right Sidebar": WindowLayoutShortcut.rightSidebar,
+        "Hide Right Sidebar": WindowLayoutShortcut.rightSidebar,
+        "Show All Changes": ChangesOverlayShortcut.showAllChanges,
+    ]
 
     private var pendingTaskCreationProjectBinding: Binding<Project?> {
         Binding(

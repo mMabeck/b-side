@@ -50,10 +50,12 @@ struct RightSidebarView: View {
         .toolbar {
             if scStore.task != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Show All Changes") {
+                    // A plain text button leaves the toolbar item's label empty, which `ToolbarTooltips` keys on.
+                    Button {
                         store.pendingChangesOverlayTask = scStore.task
+                    } label: {
+                        Label("Show All Changes", systemImage: "plus.forwardslash.minus").labelStyle(.titleOnly)
                     }
-                    .help("Show All Changes (\u{2318}\u{21e7}D)")
                 }
             }
         }
