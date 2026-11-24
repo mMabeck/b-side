@@ -73,6 +73,7 @@ struct ChangesOverlayReviewLayout: View {
             .labelsHidden()
             .frame(width: 280)
             .help("Which changes to review")
+            ChangesLayoutPicker()
             Button(action: context.close) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14))

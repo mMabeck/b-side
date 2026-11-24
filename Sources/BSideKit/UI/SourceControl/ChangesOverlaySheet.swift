@@ -71,9 +71,9 @@ struct ChangesOverlaySheet: View {
         case .classic:
             ChangesOverlayClassicLayout(context: context)
         case .review:
-            ChangesOverlayClassicLayout(context: context)
+            ChangesOverlayReviewLayout(context: context)
         case .split:
-            ChangesOverlayClassicLayout(context: context)
+            ChangesOverlaySplitLayout(context: context)
         }
     }
 

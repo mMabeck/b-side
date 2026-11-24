@@ -34,6 +34,7 @@ struct ChangesOverlaySplitLayout: View {
             modePicker
             baseMenu
             if selectedFile != nil { fileActions }
+            ChangesLayoutPicker()
             iconButton("Close (Esc)", systemImage: "xmark", accessibilityLabel: "Close", action: context.close)
                 .keyboardShortcut(.cancelAction)
         }
@@ -217,16 +218,8 @@ struct ChangesOverlaySplitLayout: View {
     }
 
     private var navigationShortcuts: some View {
-        let f7 = KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!))
-        return Group {
-            Button("Next Change") { store.goToNextChange() }.keyboardShortcut(f7, modifiers: [])
-            Button("Previous Change") { store.goToPreviousChange() }.keyboardShortcut(f7, modifiers: .shift)
-            Button("Next Change") { store.goToNextChange() }.keyboardShortcut(.downArrow, modifiers: .option)
-            Button("Previous Change") { store.goToPreviousChange() }.keyboardShortcut(.upArrow, modifiers: .option)
-            Button("Next File") { store.selectNextFile() }.keyboardShortcut(.downArrow, modifiers: [.option, .command])
-            Button("Previous File") { store.selectPreviousFile() }.keyboardShortcut(.upArrow, modifiers: [.option, .command])
-            Button("Go to File") { showsFileSwitcher.toggle() }.keyboardShortcut("p", modifiers: .command)
-        }
+        Button("Go to File") { showsFileSwitcher.toggle() }
+            .keyboardShortcut("p", modifiers: .command)
         .opacity(0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
