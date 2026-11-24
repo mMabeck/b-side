@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ChangesOverlaySheet: View {
     let task: TaskRecord
+    let parentContentSize: CGSize
     var onOpenInEditor: ((String) -> Void)?
 
     @State private var store = ChangesOverlayStore()
@@ -30,7 +31,11 @@ struct ChangesOverlaySheet: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
+        .frame(
+            minWidth: Self.minSize.width, idealWidth: idealSize.width,
+            minHeight: Self.minSize.height, idealHeight: idealSize.height
+        )
+        .presentationSizing(.fitted)
         .themedWindow(theme.palette)
         .resizableSheetWindow()
         .fillsSheetParent(fraction: Self.parentFraction, minimum: Self.minSize)
@@ -66,6 +71,10 @@ struct ChangesOverlaySheet: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .frame(width: 0, height: 0)
+    }
+
+    private var idealSize: CGSize {
+        SheetParentSizing.size(parentContent: parentContentSize, fraction: Self.parentFraction, minimum: Self.minSize)
     }
 
     private static let minSize = CGSize(width: 1000, height: 600)
