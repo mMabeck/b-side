@@ -8,9 +8,12 @@ struct DiffSheet: View {
     let isBinary: Bool
     let isTruncated: Bool
     var errorMessage: String?
+    /// Set for a single-file diff so it is syntax-highlighted; a commit's multi-file diff is not.
+    var filePath: String?
     var onOpenInEditor: (() -> Void)?
 
     @ObservedObject private var theme: GhosttyResolvedTheme = .shared
+    @AppStorage(CodeStyleSettings.codeFontKey) private var codeFont = CodeStyleSettings.followVSCode
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -35,17 +38,16 @@ struct DiffSheet: View {
                 }
         }
         .frame(minWidth: 640, minHeight: 480)
+        .onAppear { CodeStyleStore.shared.prepare() }
         // Its own `NSWindow` needs the palette applied directly, or system-drawn text renders in light `aqua`.
         .themedWindow(theme.palette)
         .onExitCommand { dismiss() }
         .closesSheetOnCommandW { dismiss() }
     }
 
-    private var renderedDiff: NSAttributedString {
-        guard !isBinary, !diffText.isEmpty else { return NSAttributedString() }
-        return UnifiedDiffRenderer.render(diffText, palette: theme.palette)
+    private var plainFontStyle: CodeFontStyle {
+        CodeStyleStore.shared.fontStyle(for: codeFont)
     }
-
 
     @ViewBuilder
     private var content: some View {
@@ -56,7 +58,15 @@ struct DiffSheet: View {
         } else if diffText.isEmpty {
             centeredMessage("No changes")
         } else {
-            DiffTextView(attributedText: renderedDiff, palette: theme.palette)
+            if let filePath {
+                DiffPaneView(
+                    diffText: diffText, rows: UnifiedDiffRenderer.parse(diffText), filePath: filePath, palette: theme.palette)
+            } else {
+                let fontStyle = plainFontStyle
+                DiffTextView(
+                    attributedText: UnifiedDiffRenderer.render(diffText, palette: theme.palette, fontStyle: fontStyle),
+                    palette: theme.palette, gutterFont: fontStyle.gutter)
+            }
         }
     }
 

@@ -90,17 +90,16 @@ enum UnifiedDiffRenderer {
         return rows
     }
 
-    static func render(_ diff: String, palette: BSidePalette) -> NSAttributedString {
-        renderRows(parse(diff), palette: palette).attributed
+    static func render(_ diff: String, palette: BSidePalette, fontStyle: CodeFontStyle = .system) -> NSAttributedString {
+        renderRows(parse(diff), palette: palette, fontStyle: fontStyle).attributed
     }
 
-    /// Shared with the highlighter so runs are measured against the same metrics.
-    static var bodyFont: NSFont { NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) }
-
-    static func renderRows(_ rows: [Row], palette: BSidePalette) -> (attributed: NSMutableAttributedString, rowRanges: [NSRange]) {
+    static func renderRows(
+        _ rows: [Row], palette: BSidePalette, fontStyle: CodeFontStyle = .system
+    ) -> (attributed: NSMutableAttributedString, rowRanges: [NSRange]) {
         let result = NSMutableAttributedString()
         var rowRanges: [NSRange] = []
-        let font = bodyFont
+        let bodyAttributes = fontStyle.bodyAttributes
         let separatorFont = NSFont.systemFont(ofSize: 12, weight: .regular)
         let addedBackground = NSColor(palette.statusSuccess).withAlphaComponent(0.08)
         let removedBackground = NSColor(palette.statusError).withAlphaComponent(0.08)
@@ -109,7 +108,7 @@ enum UnifiedDiffRenderer {
 
         for (index, row) in rows.enumerated() {
             if index > 0 {
-                result.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+                result.append(NSAttributedString(string: "\n", attributes: [.font: fontStyle.body]))
             }
             let startLocation = result.length
 
@@ -120,15 +119,13 @@ enum UnifiedDiffRenderer {
                     .foregroundColor: NSColor(palette.textDisabled),
                 ]))
             case .context, .added, .removed:
-                var attributes: [NSAttributedString.Key: Any] = [
-                    .font: font,
-                    .foregroundColor: NSColor(palette.textPrimary),
-                    .diffLineInfo: DiffLineGutterInfo(
-                        kind: gutterKind(for: row.kind),
-                        oldLineNumber: row.oldLineNumber,
-                        newLineNumber: row.newLineNumber
-                    ),
-                ]
+                var attributes = bodyAttributes
+                attributes[.foregroundColor] = NSColor(palette.textPrimary)
+                attributes[.diffLineInfo] = DiffLineGutterInfo(
+                    kind: gutterKind(for: row.kind),
+                    oldLineNumber: row.oldLineNumber,
+                    newLineNumber: row.newLineNumber
+                )
                 switch row.kind {
                 case .added: attributes[.diffRowBackground] = addedBackground
                 case .removed: attributes[.diffRowBackground] = removedBackground
@@ -321,17 +318,25 @@ private final class DiffGutterView: NSView {
         }
     }
 
-    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    var font = CodeFontStyle.system.gutter {
+        didSet {
+            guard font != oldValue else { return }
+            scrollView?.gutterLeftInset = preferredWidth
+            scrollView?.tile()
+            needsDisplay = true
+        }
+    }
+
     private static let horizontalPadding: CGFloat = 8
     private static let columnGap: CGFloat = 4
     private static let changeBarWidth: CGFloat = 3
-    private static let markerColumnWidth: CGFloat = {
+    private var markerColumnWidth: CGFloat {
         ("\u{2212}" as NSString).size(withAttributes: [.font: font]).width
-    }()
+    }
 
     private func digitColumnWidth(_ digitCount: Int) -> CGFloat {
         guard digitCount > 0 else { return 0 }
-        return (String(repeating: "0", count: digitCount) as NSString).size(withAttributes: [.font: Self.font]).width
+        return (String(repeating: "0", count: digitCount) as NSString).size(withAttributes: [.font: font]).width
     }
 
     private var columnMaxXs: (old: CGFloat?, new: CGFloat?, marker: CGFloat) {
@@ -348,7 +353,7 @@ private final class DiffGutterView: NSView {
             newMaxX = x
         }
         if oldMaxX != nil || newMaxX != nil { x += Self.columnGap }
-        let markerMaxX = x + Self.markerColumnWidth
+        let markerMaxX = x + markerColumnWidth
         return (oldMaxX, newMaxX, markerMaxX)
     }
 
@@ -398,7 +403,7 @@ private final class DiffGutterView: NSView {
         visibleRect.origin.y -= textView.textContainerOrigin.y
         let glyphRange = layoutManager.glyphRange(forBoundingRect: visibleRect, in: textContainer)
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: Self.font,
+            .font: font,
             .foregroundColor: NSColor(palette.textDisabled),
         ]
 
@@ -414,7 +419,7 @@ private final class DiffGutterView: NSView {
             (string as NSString).draw(at: point, withAttributes: attributes)
         }
 
-        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { fragmentRect, _, _, fragmentGlyphRange, _ in
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { fragmentRect, usedRect, _, fragmentGlyphRange, _ in
             let charIndex = layoutManager.characterIndexForGlyph(at: fragmentGlyphRange.location)
             guard charIndex < textStorage.length,
                   let info = textStorage.attribute(.diffLineInfo, at: charIndex, effectiveRange: nil)
@@ -424,10 +429,10 @@ private final class DiffGutterView: NSView {
             let lineOriginInGutter = self.convert(lineOriginInTextView, from: textView)
 
             if let old = info.oldLineNumber, let oldColumnMaxX {
-                drawRightAligned(String(old), maxX: oldColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: fragmentRect.height)
+                drawRightAligned(String(old), maxX: oldColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: usedRect.height)
             }
             if let new = info.newLineNumber, let newColumnMaxX {
-                drawRightAligned(String(new), maxX: newColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: fragmentRect.height)
+                drawRightAligned(String(new), maxX: newColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: usedRect.height)
             }
             let marker: String
             let statusColor: NSColor
@@ -442,8 +447,8 @@ private final class DiffGutterView: NSView {
                 return
             }
             drawRightAligned(
-                marker, maxX: markerColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: fragmentRect.height,
-                attributes: [.font: Self.font, .foregroundColor: statusColor.withAlphaComponent(0.55)]
+                marker, maxX: markerColumnMaxX, lineOriginY: lineOriginInGutter.y, lineHeight: usedRect.height,
+                attributes: [.font: self.font, .foregroundColor: statusColor.withAlphaComponent(0.55)]
             )
             statusColor.setFill()
             NSRect(x: self.bounds.width - Self.changeBarWidth, y: lineOriginInGutter.y, width: Self.changeBarWidth, height: fragmentRect.height).fill()
@@ -516,6 +521,7 @@ private final class DiffLineKindRotorDelegate: NSObject, @MainActor NSAccessibil
 struct DiffTextView: NSViewRepresentable {
     let attributedText: NSAttributedString
     let palette: BSidePalette
+    var gutterFont: NSFont = CodeFontStyle.system.gutter
     var focusedRange: NSRange?
 
     func makeNSView(context: Context) -> DiffScrollView {
@@ -551,6 +557,7 @@ struct DiffTextView: NSViewRepresentable {
         scrollView.drawsBackground = true
 
         let gutter = DiffGutterView(textView: textView, scrollView: scrollView)
+        gutter.font = gutterFont
         gutter.metrics = UnifiedDiffRenderer.gutterMetrics(in: attributedText)
         scrollView.gutterLeftInset = gutter.preferredWidth
         scrollView.gutterView = gutter
@@ -638,6 +645,7 @@ struct DiffTextView: NSViewRepresentable {
             layoutManager.focusColor = NSColor(palette.accent).withAlphaComponent(0.7)
         }
         gutter?.palette = palette
+        gutter?.font = gutterFont
     }
 
     private func updateAccessibilityLabel(textView: NSTextView) {
@@ -659,21 +667,30 @@ struct DiffPaneView: View {
     let palette: BSidePalette
     var focusedBlock: DiffChangeBlock?
 
+    @AppStorage(CodeStyleSettings.codeFontKey) private var codeFont = CodeStyleSettings.followVSCode
+    @AppStorage(CodeStyleSettings.syntaxColorsKey) private var syntaxColors = CodeStyleSettings.followVSCode
     @State private var displayed = NSAttributedString()
     @State private var rowRanges: [NSRange] = []
     @State private var renderedDiffText: String?
+
+    private var codeStyle: CodeStyleStore { .shared }
 
     private struct RenderKey: Equatable {
         let filePath: String
         let diffText: String
         let palette: BSidePalette
+        let fontStyle: CodeFontStyle
+        let scheme: SyntaxScheme
     }
 
     var body: some View {
-        DiffTextView(attributedText: displayed, palette: palette, focusedRange: focusedRange)
-            .task(id: RenderKey(filePath: filePath, diffText: diffText, palette: palette)) {
-                await render()
+        let fontStyle = codeStyle.fontStyle(for: codeFont)
+        let scheme = codeStyle.syntaxScheme(for: syntaxColors, isDark: palette.isDark)
+        DiffTextView(attributedText: displayed, palette: palette, gutterFont: fontStyle.gutter, focusedRange: focusedRange)
+            .task(id: RenderKey(filePath: filePath, diffText: diffText, palette: palette, fontStyle: fontStyle, scheme: scheme)) {
+                await render(fontStyle: fontStyle, scheme: scheme)
             }
+            .onAppear { codeStyle.prepare() }
     }
 
     private var focusedRange: NSRange? {
@@ -683,8 +700,8 @@ struct DiffPaneView: View {
         return NSRange(location: first.location, length: NSMaxRange(rowRanges[focusedBlock.lastRow]) - first.location)
     }
 
-    private func render() async {
-        let (plain, rowRanges) = UnifiedDiffRenderer.renderRows(rows, palette: palette)
+    private func render(fontStyle: CodeFontStyle, scheme: SyntaxScheme) async {
+        let (plain, rowRanges) = UnifiedDiffRenderer.renderRows(rows, palette: palette, fontStyle: fontStyle)
         self.rowRanges = rowRanges
         renderedDiffText = diffText
         displayed = plain
@@ -698,11 +715,10 @@ struct DiffPaneView: View {
         let oldText = oldRowIndices.map { rows[$0].text.replacingOccurrences(of: "\r", with: "") }.joined(separator: "\n")
         let newText = newRowIndices.map { rows[$0].text.replacingOccurrences(of: "\r", with: "") }.joined(separator: "\n")
         let language = DiffLanguageDetector.language(forPath: filePath)
-        let isDark = palette.isDark
 
-        let old = await SyntaxHighlighter.shared.colorRuns(for: oldText, language: language, isDark: isDark)
+        let old = await SyntaxHighlighter.shared.colorRuns(for: oldText, language: language, scheme: scheme)
         guard !Task.isCancelled else { return }
-        let new = await SyntaxHighlighter.shared.colorRuns(for: newText, language: language, isDark: isDark)
+        let new = await SyntaxHighlighter.shared.colorRuns(for: newText, language: language, scheme: scheme)
         guard !Task.isCancelled else { return }
 
         let rowTextLengths = rows.map { ($0.text as NSString).length }
@@ -710,7 +726,8 @@ struct DiffPaneView: View {
         for (runs, indices) in [(old, oldRowIndices), (new, newRowIndices)] {
             guard let runs else { continue }
             DiffSyntaxHighlighter.applyColorRuns(
-                runs, toRowIndices: indices, rowTextLengths: rowTextLengths, rowRanges: rowRanges, in: colored
+                runs, toRowIndices: indices, rowTextLengths: rowTextLengths, rowRanges: rowRanges, in: colored,
+                bodyFont: fontStyle.body
             )
         }
         guard !Task.isCancelled else { return }

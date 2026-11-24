@@ -70,6 +70,7 @@ struct RightSidebarView: View {
                 isBinary: data.isBinary,
                 isTruncated: data.isTruncated,
                 errorMessage: data.errorMessage,
+                filePath: data.row?.path,
                 onOpenInEditor: data.row.map { row in { openInEditor(row) } }
             )
         }
