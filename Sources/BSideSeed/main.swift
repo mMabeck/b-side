@@ -9,16 +9,32 @@ guard !appName.isEmpty, appName != AppDatabase.defaultAppSupportName else {
     exit(2)
 }
 
-let database = try AppDatabase.openStandard(appName: appName)
-if try database.dbQueue.read({ try Project.fetchCount($0) }) > 0 {
-    print("\(appName) already has projects; not seeding")
-    exit(0)
-}
+// Bump when the sample projects or their changes change; launch-test.sh then wipes and reseeds a copy that holds only samples.
+let seedVersion = 2
+let outdatedExitCode: Int32 = 3
 
 let samplesURL = try FileManager.default
     .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
     .appendingPathComponent(appName, isDirectory: true)
     .appendingPathComponent("Samples", isDirectory: true)
+let seedVersionURL = samplesURL.appendingPathComponent(".seed-version")
+let storedSeedVersion = (try? String(contentsOf: seedVersionURL, encoding: .utf8))
+    .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+
+let database = try AppDatabase.openStandard(appName: appName)
+let existingProjects = try database.dbQueue.read { try Project.fetchAll($0) }
+if !existingProjects.isEmpty {
+    let onlySamples = existingProjects.allSatisfy { $0.path.hasPrefix(samplesURL.path + "/") }
+    if storedSeedVersion >= seedVersion {
+        print("\(appName) sample data is up to date (seed version \(seedVersion))")
+    } else if onlySamples {
+        print("\(appName) sample data is outdated (seed version \(storedSeedVersion), current \(seedVersion))")
+        exit(outdatedExitCode)
+    } else {
+        print("\(appName) has its own projects and outdated samples; run launch-test.sh --reset to reseed")
+    }
+    exit(0)
+}
 
 @discardableResult
 func git(_ arguments: [String], in directory: URL) throws -> String {
@@ -223,4 +239,6 @@ try git(["add", "README.md"], in: persistenceURL)
 
 try await store.createTask(project: cli, name: "Add --json output flag", useWorktree: true)
 
-print("Seeded \(appName): 3 projects, 4 tasks under \(samplesURL.path)")
+try FileManager.default.createDirectory(at: samplesURL, withIntermediateDirectories: true)
+try "\(seedVersion)\n".write(to: seedVersionURL, atomically: true, encoding: .utf8)
+print("Seeded \(appName) (seed version \(seedVersion)): 3 projects, 4 tasks under \(samplesURL.path)")

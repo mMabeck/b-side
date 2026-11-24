@@ -38,6 +38,7 @@ struct ChangesFolderRow: View {
         .frame(minHeight: ChangesRowStyle.rowHeight)
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
+        .help(isExpanded ? "Collapse folder" : "Expand folder")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(folder.displayName), folder")
         .accessibilityValue(isExpanded ? "expanded" : "collapsed")
@@ -54,44 +55,14 @@ struct ChangesFileRow: View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 12, height: 1)
             FileTypeIcon(kind: .file(path: file.path))
-            Text((file.path as NSString).lastPathComponent)
-                .font(.callout)
-                .strikethrough(file.kind == .deleted)
-                .foregroundStyle(statusColor)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            ChangesFileNameText(name: (file.path as NSString).lastPathComponent, kind: file.kind, palette: palette)
             Spacer(minLength: 4)
-            counts
-            Text(SourceControlRowView.badgeLetter(file.kind))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(statusColor)
-                .frame(width: 12, alignment: .trailing)
+            ChangesLineCounts(added: file.linesAdded, removed: file.linesRemoved, isBinary: file.isBinary, palette: palette)
+            ChangesStatusBadge(kind: file.kind, palette: palette)
         }
         .frame(minHeight: ChangesRowStyle.rowHeight)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
-    }
-
-    private var statusColor: Color { ChangesRowStyle.statusColor(file.kind, palette: palette) }
-
-    @ViewBuilder
-    private var counts: some View {
-        if file.isBinary {
-            Text("bin")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(palette.textDisabled)
-        } else {
-            HStack(spacing: 3) {
-                if let added = file.linesAdded, added > 0 {
-                    Text("+\(added)").foregroundStyle(palette.statusSuccess)
-                }
-                if let removed = file.linesRemoved, removed > 0 {
-                    Text("\u{2212}\(removed)").foregroundStyle(palette.statusError)
-                }
-            }
-            .font(.system(size: 10, design: .monospaced))
-            .opacity(0.8)
-        }
     }
 
     private var accessibilityLabel: String {
