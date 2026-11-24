@@ -90,6 +90,8 @@ private struct AppearanceSettingsTab: View {
     var theme: GhosttyResolvedTheme
     @AppStorage(AppearanceSettingsKeys.mode) private var modeRaw = ThemeOverrideMode.useConfig.rawValue
     @AppStorage(AppearanceSettingsKeys.singleThemeName) private var singleThemeName = ""
+    @AppStorage(FileIconSettings.key) private var fileIcons = FileIconSettings.followVSCode
+    private var iconStore: FileIconStore { .shared }
 
     private var mode: ThemeOverrideMode {
         ThemeOverrideMode(rawValue: modeRaw) ?? .useConfig
@@ -128,6 +130,18 @@ private struct AppearanceSettingsTab: View {
                 }
                 .fixedSize()
                 .onChange(of: modeRaw) { _, _ in GhosttyThemeController.reapply() }
+                Picker("File Icons", selection: $fileIcons) {
+                    Text("Follow VS Code").tag(FileIconSettings.followVSCode)
+                    Text("macOS").tag(FileIconSettings.macOS)
+                    if !iconStore.installedThemes.isEmpty {
+                        Divider()
+                        ForEach(iconStore.installedThemes) { theme in
+                            Text(theme.label).tag(FileIconSettings.selection(forThemeID: theme.id))
+                        }
+                    }
+                }
+                .fixedSize()
+                .onAppear { iconStore.prepare() }
                 Spacer()
             }
 
