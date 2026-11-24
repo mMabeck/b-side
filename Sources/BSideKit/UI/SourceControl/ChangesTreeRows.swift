@@ -27,7 +27,7 @@ struct ChangesFolderRow: View {
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .foregroundStyle(palette.textSecondary)
                 .frame(width: 12)
-            FileTypeIcon(kind: .folder(expanded: isExpanded))
+            FileTypeIcon(kind: .folder(name: folder.displayName, expanded: isExpanded))
             Text(folder.displayName)
                 .font(.callout)
                 .foregroundStyle(palette.textPrimary)
@@ -142,11 +142,12 @@ final class MacOSFileIconProvider: FileIconProvider {
 struct FileTypeIcon: View {
     enum Kind {
         case file(path: String)
-        case folder(expanded: Bool)
+        case folder(name: String, expanded: Bool)
     }
 
     let kind: Kind
-    var provider: any FileIconProvider = MacOSFileIconProvider.shared
+    @AppStorage(FileIconSettings.key) private var selection = FileIconSettings.followVSCode
+    @ObservedObject private var theme: GhosttyResolvedTheme = .shared
 
     var body: some View {
         Image(nsImage: image)
@@ -157,9 +158,13 @@ struct FileTypeIcon: View {
     }
 
     private var image: NSImage {
-        switch kind {
-        case .file(let path): provider.icon(forFile: path)
-        case .folder(let expanded): provider.folderIcon(expanded: expanded)
+        let store = FileIconStore.shared
+        let isLight = !theme.palette.isDark
+        return switch kind {
+        case .file(let path):
+            store.icon(forFile: path, selection: selection, isLight: isLight)
+        case .folder(let name, let expanded):
+            store.folderIcon(forPath: name, expanded: expanded, selection: selection, isLight: isLight)
         }
     }
 }
