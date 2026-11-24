@@ -53,6 +53,27 @@ func commit(_ files: [String: String], message: String, in directory: URL) throw
     try git(["commit", "-q", "-m", message], in: directory)
 }
 
+func seedShopTask(at url: URL) throws {
+    let committed = ShopFixture.committedFiles()
+    try write(committed, in: url)
+    try git(["mv", ShopFixture.oldFormatterPath, ShopFixture.newFormatterPath], in: url)
+    try write([ShopFixture.newFormatterPath: ShopFixture.edit(ShopFixture.baseFiles[ShopFixture.oldFormatterPath]!, [
+        ("enum PriceFormatter", "enum MoneyFormatter"),
+        ("return String(format: \"$%.2f\", value)", "return String(format: \"$%.2f\", value.rounded(.toNearestOrAwayFromZero))"),
+    ])], in: url)
+    try git(["rm", "-q", ShopFixture.legacyCouponsPath], in: url)
+    try ShopFixture.orangePNG.write(to: url.appendingPathComponent(ShopFixture.logoPath))
+    try git(["add", "-A"], in: url)
+    try git(["commit", "-q", "-m", "Add discount policy and rename price formatter"], in: url)
+
+    try commit(ShopFixture.secondCommitFiles(), message: "Show coupon in cart and tighten CI", in: url)
+
+    try write(ShopFixture.stagedFiles(), in: url)
+    try git(["add"] + ShopFixture.stagedFiles().keys.sorted(), in: url)
+    try write(ShopFixture.unstagedFiles(after: committed), in: url)
+    try write(ShopFixture.untrackedFiles, in: url)
+}
+
 func makeRepo(named name: String, commits: [(message: String, files: [String: String])]) throws -> URL {
     let url = samplesURL.appendingPathComponent(name, isDirectory: true)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -124,12 +145,26 @@ let cliURL = try makeRepo(named: "sample-cli", commits: [
     ]),
 ])
 
+let shopURL = try makeRepo(named: "sample-shop", commits: [
+    ("Initial commit", ShopFixture.baseFiles),
+])
+try FileManager.default.createDirectory(at: shopURL.appendingPathComponent("assets"), withIntermediateDirectories: true)
+try ShopFixture.bluePNG.write(to: shopURL.appendingPathComponent(ShopFixture.logoPath))
+try git(["add", "-A"], in: shopURL)
+try git(["commit", "-q", "-m", "Add logo"], in: shopURL)
+
 let store = ProjectsStore(database: database)
+try await store.addProject(at: shopURL)
 try await store.addProject(at: webURL)
 try await store.addProject(at: cliURL)
 let projects = try database.dbQueue.read { try Project.order(Project.Columns.sortOrder).fetchAll($0) }
-let web = projects[0]
-let cli = projects[1]
+let shop = projects[0]
+let web = projects[1]
+let cli = projects[2]
+
+let discounts = try await store.createTask(project: shop, name: "Add coupon discount policy", useWorktree: true)
+let discountsURL = URL(fileURLWithPath: discounts.worktreePath)
+try seedShopTask(at: discountsURL)
 
 let darkMode = try await store.createTask(project: web, name: "Add dark mode toggle", useWorktree: true)
 let darkModeURL = URL(fileURLWithPath: darkMode.worktreePath)
@@ -188,4 +223,4 @@ try git(["add", "README.md"], in: persistenceURL)
 
 try await store.createTask(project: cli, name: "Add --json output flag", useWorktree: true)
 
-print("Seeded \(appName): 2 projects, 3 tasks under \(samplesURL.path)")
+print("Seeded \(appName): 3 projects, 4 tasks under \(samplesURL.path)")
