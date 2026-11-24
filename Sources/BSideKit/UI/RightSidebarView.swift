@@ -421,6 +421,8 @@ private struct SourceControlTreeRow<RowContent: View>: View {
         switch node {
         case .file(let row):
             rowContent(row)
+                .listRowInsets(Self.rowInsets)
+                .listRowSeparator(.hidden)
         case .folder(let folder):
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(folder.children) { child in
@@ -435,8 +437,12 @@ private struct SourceControlTreeRow<RowContent: View>: View {
             } label: {
                 folderLabel(folder)
             }
+            .listRowInsets(Self.rowInsets)
+            .listRowSeparator(.hidden)
         }
     }
+
+    private static var rowInsets: EdgeInsets { EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 8) }
 
     private func folderLabel(_ folder: ChangesTreeRowNode.Folder) -> some View {
         HStack(spacing: 6) {
