@@ -71,7 +71,6 @@ public struct StatusDot: View {
 
     @Environment(\.statusDotReduceMotion) private var statusDotReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @State private var isDimmed = false
 
     public init(status: TaskStatus, palette: BSidePalette) {
         self.status = status
@@ -79,25 +78,120 @@ public struct StatusDot: View {
     }
 
     public var body: some View {
-        let color = status.color(in: palette)
-        Circle()
-            .fill(color)
-            .frame(width: TaskRowLayout.statusDotDiameter, height: TaskRowLayout.statusDotDiameter)
-            .shadow(color: color.opacity(0.8), radius: 3)
-            .shadow(color: color.opacity(0.5), radius: 5)
-            .opacity(shouldBlink && isDimmed ? 0.3 : 1)
-            // Discrete steps, not `repeatForever`: that redraws the glass sidebar at display rate and outlives the running state.
-            .task(id: shouldBlink) {
-                isDimmed = false
-                while shouldBlink, !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(1))
-                    isDimmed.toggle()
-                }
-            }
-            .accessibilityLabel(status.accessibilityLabel)
+        PulsingDotRepresentable(
+            color: status.color(in: palette),
+            pulses: status == .running && !statusDotReduceMotion && !systemReduceMotion
+        )
+        .frame(width: TaskRowLayout.statusDotDiameter, height: TaskRowLayout.statusDotDiameter)
+        .accessibilityElement()
+        .accessibilityLabel(status.accessibilityLabel)
+    }
+}
+
+// The pulse lives entirely in Core Animation: a SwiftUI repeatForever animation re-evaluates the glass sidebar at display rate.
+private struct PulsingDotRepresentable: NSViewRepresentable {
+    let color: Color
+    let pulses: Bool
+
+    func makeNSView(context: Context) -> PulsingDotView { PulsingDotView() }
+
+    func updateNSView(_ view: PulsingDotView, context: Context) {
+        view.update(color: color, pulses: pulses)
+    }
+}
+
+final class PulsingDotView: NSView {
+    private static let pulseKey = "pulse"
+    private let glowLayers: [(spec: (radius: CGFloat, alpha: CGFloat), layer: CALayer)] = [
+        ((3, 0.8), CALayer()), ((5, 0.5), CALayer()),
+    ]
+    private let fillLayer = CALayer()
+    private var color: Color = .clear
+    private var pulses = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        for (_, glow) in glowLayers { layer?.addSublayer(glow) }
+        layer?.addSublayer(fillLayer)
     }
 
-    private var shouldBlink: Bool {
-        status == .running && !statusDotReduceMotion && !systemReduceMotion
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: TaskRowLayout.statusDotDiameter, height: TaskRowLayout.statusDotDiameter)
+    }
+
+    func update(color: Color, pulses: Bool) {
+        self.color = color
+        self.pulses = pulses
+        applyColors()
+        applyPulse()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let path = CGPath(ellipseIn: bounds, transform: nil)
+        for (_, glow) in glowLayers {
+            glow.frame = bounds
+            glow.shadowPath = path
+        }
+        fillLayer.frame = bounds
+        fillLayer.cornerRadius = bounds.width / 2
+        CATransaction.commit()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didBecomeActiveNotification, object: nil)
+        guard window != nil else { return }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil
+        )
+        applyPulse()
+    }
+
+    @objc private func appDidBecomeActive() { applyPulse() }
+
+    private func applyColors() {
+        var base = NSColor.clear.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { base = NSColor(color).cgColor }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fillLayer.backgroundColor = base
+        for (spec, glow) in glowLayers {
+            glow.shadowColor = base.copy(alpha: base.alpha * spec.alpha)
+            glow.shadowRadius = spec.radius
+            glow.shadowOpacity = 1
+            glow.shadowOffset = .zero
+        }
+        CATransaction.commit()
+    }
+
+    private func applyPulse() {
+        guard let layer else { return }
+        guard pulses, window != nil else {
+            layer.removeAnimation(forKey: Self.pulseKey)
+            return
+        }
+        guard layer.animation(forKey: Self.pulseKey) == nil else { return }
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 1.0
+        animation.toValue = 0.3
+        animation.duration = 1
+        animation.autoreverses = true
+        animation.repeatCount = .infinity
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.isRemovedOnCompletion = false
+        animation.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)
+        layer.add(animation, forKey: Self.pulseKey)
     }
 }
