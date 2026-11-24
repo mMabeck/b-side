@@ -186,7 +186,7 @@ final class PulsingDotView: NSView {
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = 1.0
         animation.toValue = 0.3
-        animation.duration = 1
+        animation.duration = 0.7
         animation.autoreverses = true
         animation.repeatCount = .infinity
         animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
