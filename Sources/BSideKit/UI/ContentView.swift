@@ -4,6 +4,7 @@ public struct ContentView: View {
     @ObservedObject private var layout = WindowLayoutState.shared
     @ObservedObject private var theme = GhosttyResolvedTheme.shared
 
+    @State private var contentSize = CGSize(width: 1000, height: 600)
     private var store: ProjectsStore
     private let editorLauncher = EditorLauncher()
 
@@ -129,6 +130,7 @@ public struct ContentView: View {
         .background(theme.palette.windowBackground)
         .themedWindow(theme.palette)
         .focusedSceneValue(\.projectsStore, store)
+        .onGeometryChange(for: CGSize.self, of: \.size) { contentSize = $0 }
         // The sole presentation site for the task-creation sheet; triggers only set `store.pendingTaskCreationProject`.
         .sheet(item: pendingTaskCreationProjectBinding) { project in
             // `project` can be stale if choices were persisted moments earlier; prefer the current store copy.
@@ -136,14 +138,7 @@ public struct ContentView: View {
                 store.pendingTaskCreationProject = nil
             }
         }
-        .sheet(item: pendingChangesOverlayTaskBinding) { task in
-            ChangesOverlaySheet(task: task) { path in
-                editorLauncher.openFile(
-                    URL(fileURLWithPath: task.worktreePath).appendingPathComponent(path),
-                    in: URL(fileURLWithPath: task.worktreePath)
-                )
-            }
-        }
+        .modifier(ChangesOverlayPresenter(task: pendingChangesOverlayTaskBinding, parentContentSize: contentSize))
     }
 
     private static let toolbarShortcuts: [String: KeyboardShortcut] = [
@@ -171,5 +166,23 @@ public struct ContentView: View {
             get: { store.pendingChangesOverlayTask },
             set: { store.pendingChangesOverlayTask = $0 }
         )
+    }
+}
+
+// A modifier, so `parentContentSize` is read while the parent's body evaluates; a sheet closure would capture a stale value.
+private struct ChangesOverlayPresenter: ViewModifier {
+    @Binding var task: TaskRecord?
+    let parentContentSize: CGSize
+    private let editorLauncher = EditorLauncher()
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $task) { task in
+            ChangesOverlaySheet(task: task, parentContentSize: parentContentSize) { path in
+                editorLauncher.openFile(
+                    URL(fileURLWithPath: task.worktreePath).appendingPathComponent(path),
+                    in: URL(fileURLWithPath: task.worktreePath)
+                )
+            }
+        }
     }
 }
