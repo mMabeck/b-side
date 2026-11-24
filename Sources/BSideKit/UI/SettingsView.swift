@@ -91,7 +91,16 @@ private struct AppearanceSettingsTab: View {
     @AppStorage(AppearanceSettingsKeys.mode) private var modeRaw = ThemeOverrideMode.useConfig.rawValue
     @AppStorage(AppearanceSettingsKeys.singleThemeName) private var singleThemeName = ""
     @AppStorage(FileIconSettings.key) private var fileIcons = FileIconSettings.followVSCode
+    @AppStorage(CodeStyleSettings.codeFontKey) private var codeFont = CodeStyleSettings.followVSCode
+    @AppStorage(CodeStyleSettings.syntaxColorsKey) private var syntaxColors = CodeStyleSettings.followVSCode
     private var iconStore: FileIconStore { .shared }
+    private var codeStyleStore: CodeStyleStore { .shared }
+
+    private var selectableColorThemes: [VSCodeColorThemeInfo] {
+        codeStyleStore.themes.filter {
+            $0.isDark == theme.palette.isDark || CodeStyleSettings.selection(forThemeID: $0.id) == syntaxColors
+        }
+    }
 
     private var mode: ThemeOverrideMode {
         ThemeOverrideMode(rawValue: modeRaw) ?? .useConfig
@@ -142,6 +151,27 @@ private struct AppearanceSettingsTab: View {
                 }
                 .fixedSize()
                 .onAppear { iconStore.prepare() }
+                Spacer()
+            }
+
+            HStack(spacing: 16) {
+                Picker("Code Font", selection: $codeFont) {
+                    Text("Follow VS Code").tag(CodeStyleSettings.followVSCode)
+                    Text("System Monospaced").tag(CodeStyleSettings.systemFont)
+                }
+                .fixedSize()
+                Picker("Syntax Colors", selection: $syntaxColors) {
+                    Text("Follow VS Code").tag(CodeStyleSettings.followVSCode)
+                    Text("B-Side Theme").tag(CodeStyleSettings.bSideColors)
+                    if !selectableColorThemes.isEmpty {
+                        Divider()
+                        ForEach(selectableColorThemes) { theme in
+                            Text(theme.label).tag(CodeStyleSettings.selection(forThemeID: theme.id))
+                        }
+                    }
+                }
+                .fixedSize()
+                .onAppear { codeStyleStore.prepare() }
                 Spacer()
             }
 

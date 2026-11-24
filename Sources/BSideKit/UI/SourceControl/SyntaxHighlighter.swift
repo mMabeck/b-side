@@ -9,6 +9,10 @@ actor SyntaxHighlighter {
 
     /// One array of runs per `\n`-separated line, in UTF-16 offsets relative to that line's start. Nil if highlighting failed.
     func colorRuns(for code: String, language: String?, isDark: Bool) -> [[DiffSyntaxHighlighter.LineColorRun]]? {
+        colorRuns(for: code, language: language, scheme: .bSide(isDark: isDark))
+    }
+
+    func colorRuns(for code: String, language: String?, scheme: SyntaxScheme) -> [[DiffSyntaxHighlighter.LineColorRun]]? {
         guard !code.isEmpty, let hljs = loadedHLJS() else { return nil }
         let result = if let language {
             hljs.invokeMethod("highlight", withArguments: [code, ["language": language, "ignoreIllegals": true]])
@@ -17,7 +21,7 @@ actor SyntaxHighlighter {
         }
         context?.exception = nil
         guard let value = result?.forProperty("value"), value.isString, let html = value.toString() else { return nil }
-        var walker = SpanWalker(theme: isDark ? .dark : .light)
+        var walker = SpanWalker(scheme: scheme)
         walker.consume(html)
         return walker.lines
     }
@@ -38,15 +42,15 @@ actor SyntaxHighlighter {
     }
 }
 
-/// Walks highlight.js's `<span class="hljs-…">` HTML, tracking the colour of the innermost span, and records runs per line.
+/// Walks highlight.js's `<span class="hljs-…">` HTML, tracking the style of the innermost span, and records runs per line.
 private struct SpanWalker {
-    let theme: Theme
+    let scheme: SyntaxScheme
     private(set) var lines: [[DiffSyntaxHighlighter.LineColorRun]] = [[]]
     private var column = 0
-    private var colors: [NSColor] = []
+    private var styles: [SyntaxTokenStyle] = []
 
-    init(theme: Theme) {
-        self.theme = theme
+    init(scheme: SyntaxScheme) {
+        self.scheme = scheme
     }
 
     mutating func consume(_ html: String) {
@@ -56,16 +60,16 @@ private struct SpanWalker {
             let parts = piece.split(separator: ">", maxSplits: 1, omittingEmptySubsequences: false)
             guard let tag = parts.first else { continue }
             if tag == "/span" {
-                _ = colors.popLast()
+                _ = styles.popLast()
             } else if tag.hasPrefix("span") {
-                colors.append(theme.color(forSpanClasses: Self.classNames(inTag: tag)) ?? colors.last ?? theme.base)
+                styles.append(scheme.style(forSpanClasses: Self.classNames(inTag: tag)) ?? styles.last ?? scheme.baseStyle)
             }
             if parts.count > 1 { append(Self.unescaped(String(parts[1]))) }
         }
     }
 
     private mutating func append(_ text: String) {
-        let color = colors.last ?? theme.base
+        let style = styles.last ?? scheme.baseStyle
         for (index, segment) in text.components(separatedBy: "\n").enumerated() {
             if index > 0 {
                 lines.append([])
@@ -73,12 +77,16 @@ private struct SpanWalker {
             }
             let length = segment.utf16.count
             guard length > 0 else { continue }
-            if let last = lines[lines.count - 1].last, last.color == color, NSMaxRange(last.range) == column {
+            if let last = lines[lines.count - 1].last, last.color == style.color, last.fontStyle == style.fontStyle,
+                NSMaxRange(last.range) == column
+            {
                 lines[lines.count - 1][lines[lines.count - 1].count - 1] = .init(
-                    range: NSRange(location: last.range.location, length: last.range.length + length), color: color
+                    range: NSRange(location: last.range.location, length: last.range.length + length),
+                    color: style.color, fontStyle: style.fontStyle
                 )
             } else {
-                lines[lines.count - 1].append(.init(range: NSRange(location: column, length: length), color: color))
+                lines[lines.count - 1].append(
+                    .init(range: NSRange(location: column, length: length), color: style.color, fontStyle: style.fontStyle))
             }
             column += length
         }
@@ -100,29 +108,61 @@ private struct SpanWalker {
     }
 }
 
-/// The Xcode highlight.js theme, in its light and dark variants.
-private struct Theme {
+struct SyntaxFontStyle: OptionSet, Hashable, Sendable {
+    let rawValue: Int
+    static let italic = SyntaxFontStyle(rawValue: 1)
+    static let bold = SyntaxFontStyle(rawValue: 2)
+
+    init(rawValue: Int) { self.rawValue = rawValue }
+
+    init(fontStyle: String) {
+        var style: SyntaxFontStyle = []
+        let words = fontStyle.split(separator: " ")
+        if words.contains("italic") { style.insert(.italic) }
+        if words.contains("bold") { style.insert(.bold) }
+        self = style
+    }
+}
+
+struct SyntaxTokenStyle: Sendable {
+    var color: NSColor
+    var fontStyle: SyntaxFontStyle = []
+}
+
+/// Colours (and italic/bold) for highlight.js token classes; `id` identifies the source for change detection.
+struct SyntaxScheme: Sendable, Equatable {
+    let id: String
     let base: NSColor
-    private let colorsByClass: [String: NSColor]
-    private let classTitle: NSColor?
+    /// Keyed by class name without the `hljs-` prefix; `title.class`, `variable.language` etc. for modified classes.
+    let styles: [String: SyntaxTokenStyle]
 
-    static let light = Theme(isDark: false)
-    static let dark = Theme(isDark: true)
+    var baseStyle: SyntaxTokenStyle { SyntaxTokenStyle(color: base) }
 
-    func color(forSpanClasses classes: [String]) -> NSColor? {
-        if let classTitle, classes.contains("hljs-title"), classes.contains("class_") { return classTitle }
-        return classes.reversed().lazy.compactMap { colorsByClass[$0] }.first
+    static func == (lhs: SyntaxScheme, rhs: SyntaxScheme) -> Bool { lhs.id == rhs.id }
+
+    func style(forSpanClasses classes: [String]) -> SyntaxTokenStyle? {
+        let names = classes.map { $0.hasPrefix("hljs-") ? String($0.dropFirst(5)) : $0 }
+        if let head = names.first, let modifier = names.dropFirst().first(where: { $0.hasSuffix("_") }),
+            let style = styles[head + "." + modifier.trimmingCharacters(in: CharacterSet(charactersIn: "_"))]
+        {
+            return style
+        }
+        return names.reversed().lazy.compactMap { styles[$0] }.first
     }
 
-    private init(isDark: Bool) {
-        base = Self.color(isDark ? 0xFFFFFF : 0x000000)
-        classTitle = isDark ? nil : Self.color(0x5C2699)
-        var colorsByClass: [String: NSColor] = [:]
-        for entry in Self.entries {
+    static func bSide(isDark: Bool) -> SyntaxScheme { isDark ? dark : light }
+
+    private static let light = makeBSide(isDark: false)
+    private static let dark = makeBSide(isDark: true)
+
+    private static func makeBSide(isDark: Bool) -> SyntaxScheme {
+        var styles: [String: SyntaxTokenStyle] = [:]
+        for entry in entries {
             guard let hex = isDark ? entry.dark : entry.light else { continue }
-            for name in entry.classes { colorsByClass["hljs-" + name] = Self.color(hex) }
+            for name in entry.classes { styles[name] = SyntaxTokenStyle(color: color(hex)) }
         }
-        self.colorsByClass = colorsByClass
+        if !isDark { styles["title.class"] = SyntaxTokenStyle(color: color(0x5C2699)) }
+        return SyntaxScheme(id: isDark ? "bside-dark" : "bside-light", base: color(isDark ? 0xFFFFFF : 0x000000), styles: styles)
     }
 
     private static func color(_ hex: UInt32) -> NSColor {
@@ -132,6 +172,7 @@ private struct Theme {
         )
     }
 
+    /// The Xcode highlight.js theme, in its light and dark variants.
     private static let entries: [(classes: [String], light: UInt32?, dark: UInt32?)] = [
         (["comment", "quote"], 0x007400, 0x6C7986),
         (["attribute", "keyword", "literal", "name", "selector-tag", "tag"], 0xAA0D91, 0xFC5FA3),

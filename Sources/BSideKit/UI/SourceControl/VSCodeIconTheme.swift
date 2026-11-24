@@ -175,64 +175,22 @@ enum VSCodeIconThemeCatalog {
     }
 
     static func discover(home: URL, builtInExtensions: URL) -> Discovery {
-        let settings = home.appendingPathComponent("Library/Application Support/Code/User/settings.json")
-        let active = (try? Data(contentsOf: settings)).flatMap { JSONC.string(forKey: "workbench.iconTheme", in: $0) }
-        var themes = userThemes(in: home.appendingPathComponent(".vscode/extensions"))
-        for theme in builtInThemes(in: builtInExtensions) where !themes.contains(where: { $0.id == theme.id }) {
+        let active = VSCodeExtensions.settingsData(home: home).flatMap { JSONC.string(forKey: "workbench.iconTheme", in: $0) }
+        var themes = VSCodeExtensions.userContributions("iconThemes", home: home).compactMap(info)
+        let builtIn = VSCodeExtensions.builtInContributions("iconThemes", in: builtInExtensions)
+            .compactMap(info)
+            .filter { VSCodeIconTheme(contentsOf: $0.url)?.hasSVGIcons == true }
+        for theme in builtIn where !themes.contains(where: { $0.id == theme.id }) {
             themes.append(theme)
         }
         themes.sort { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
         return Discovery(themes: themes, activeThemeID: active)
     }
 
-    private struct Package {
-        let directory: URL
-        let identifier: String
-        let version: String
-        let themes: [VSCodeIconThemeInfo]
-    }
-
-    private static func packages(in root: URL) -> [Package] {
-        let directories = (try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-        return directories.compactMap { directory in
-            guard let data = try? Data(contentsOf: directory.appendingPathComponent("package.json")),
-                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let contributes = json["contributes"] as? [String: Any],
-                let entries = contributes["iconThemes"] as? [[String: Any]]
-            else { return nil }
-            let themes = entries.compactMap { entry -> VSCodeIconThemeInfo? in
-                guard let id = entry["id"] as? String, let label = entry["label"] as? String,
-                    let path = entry["path"] as? String
-                else { return nil }
-                let url = URL(fileURLWithPath: path, relativeTo: directory).standardizedFileURL
-                return VSCodeIconThemeInfo(id: id, label: label, url: url)
-            }
-            let identifier = "\(json["publisher"] as? String ?? "").\(json["name"] as? String ?? directory.lastPathComponent)"
-            return Package(
-                directory: directory, identifier: identifier.lowercased(),
-                version: json["version"] as? String ?? "0", themes: themes)
-        }
-    }
-
-    private static func userThemes(in root: URL) -> [VSCodeIconThemeInfo] {
-        let registered = registeredDirectoryNames(in: root)
-        let byExtension = Dictionary(grouping: packages(in: root), by: \.identifier)
-        return byExtension.values.flatMap { versions -> [VSCodeIconThemeInfo] in
-            let preferred = versions.first { registered.contains($0.directory.lastPathComponent) }
-                ?? versions.max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
-            return preferred?.themes ?? []
-        }
-    }
-
-    private static func registeredDirectoryNames(in root: URL) -> Set<String> {
-        guard let data = try? Data(contentsOf: root.appendingPathComponent("extensions.json")),
-            let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return [] }
-        return Set(entries.compactMap { $0["relativeLocation"] as? String })
-    }
-
-    private static func builtInThemes(in root: URL) -> [VSCodeIconThemeInfo] {
-        packages(in: root).flatMap(\.themes).filter { VSCodeIconTheme(contentsOf: $0.url)?.hasSVGIcons == true }
+    private static func info(_ contribution: VSCodeExtensions.Contribution) -> VSCodeIconThemeInfo? {
+        guard let id = contribution.entry["id"] as? String, let label = contribution.entry["label"] as? String,
+            let path = contribution.entry["path"] as? String
+        else { return nil }
+        return VSCodeIconThemeInfo(id: id, label: label, url: contribution.url(forPath: path))
     }
 }
