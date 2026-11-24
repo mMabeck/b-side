@@ -312,34 +312,30 @@ public final class ChangesOverlayStore {
         guard generation == refreshGeneration else { return }
 
         baseOffset = offset
-        taskBaseline = baseline
-        localRefs = refs.local
-        remoteRefs = refs.remote
-        canStepBaseOlder = mode != .uncommitted && canStepOlder
-
+        let requestedMode = mode
+        var newBaseRefLabel: String?
+        var newComparisonBase: String?
         let newFiles: [ChangesTreeFile]
         do {
             switch mode {
             case .all, .committed:
                 guard let chosenBase else {
-                    baseRefLabel = nil
-                    comparisonBase = nil
                     newFiles = []
                     break
                 }
                 let ref = effectiveRef(chosenBase)
                 let base = await GitCLI.mergeBase(ref, "HEAD", at: worktreeURL) ?? ref
                 guard generation == refreshGeneration else { return }
-                baseRefLabel = ref
-                comparisonBase = base
+                newBaseRefLabel = ref
+                newComparisonBase = base
                 if mode == .all {
                     newFiles = try await GitCLI.workingTreeChanges(against: base, at: worktreeURL).map(Self.treeFile)
                 } else {
                     newFiles = try await GitCLI.branchChanges(since: base, at: worktreeURL).map(Self.treeFile)
                 }
             case .uncommitted:
-                baseRefLabel = "HEAD"
-                comparisonBase = "HEAD"
+                newBaseRefLabel = "HEAD"
+                newComparisonBase = "HEAD"
                 newFiles = try await GitCLI.workingTreeChanges(against: "HEAD", at: worktreeURL).map(Self.treeFile)
             }
         } catch {
@@ -348,23 +344,40 @@ public final class ChangesOverlayStore {
             return
         }
 
-        branchName = await branchTask
+        let newBranchName = await branchTask
         guard generation == refreshGeneration else { return }
 
-        files = newFiles.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        tree = ChangesTreeBuilder.build(files)
-        loadState = .loaded
+        let sortedFiles = newFiles.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        let newTree = ChangesTreeBuilder.build(sortedFiles)
+        // Keep the selection if still present, else the first file.
+        let keptSelection = selectedPath.flatMap { path in sortedFiles.contains { $0.path == path } ? path : nil }
+        let newSelection = keptSelection ?? newTree.flatMap(\.leaves).first?.path
+        diffLoadGeneration += 1
+        let diffGeneration = diffLoadGeneration
+        let diff = await fetchDiff(
+            path: newSelection, files: sortedFiles, mode: requestedMode, base: newComparisonBase, fullFile: showsFullFile
+        )
+        guard generation == refreshGeneration, diffGeneration == diffLoadGeneration else { return }
 
-        // Keep the selection if still present, else the first file; reload the diff either way since content may have changed.
-        let selectionChanged = selectedPath == nil || !files.contains(where: { $0.path == selectedPath })
-        if selectionChanged {
-            selectedPath = tree.flatMap(\.leaves).first?.path
+        // Everything the views show is published in one go so a mode or base switch never renders a half-updated mix.
+        branchName = newBranchName
+        taskBaseline = baseline
+        localRefs = refs.local
+        remoteRefs = refs.remote
+        canStepBaseOlder = requestedMode != .uncommitted && canStepOlder
+        baseRefLabel = newBaseRefLabel
+        comparisonBase = newComparisonBase
+        files = sortedFiles
+        tree = newTree
+        loadState = .loaded
+        if newSelection != selectedPath {
+            selectedPath = newSelection
             resetChangeNavigation()
         }
-        if selectionChanged || focusedRowID.map({ Self.ancestors(of: $0, in: tree) == nil }) ?? true {
+        if selectedPath != keptSelection || focusedRowID.map({ Self.ancestors(of: $0, in: tree) == nil }) ?? true {
             focusedRowID = selectedPath
         }
-        await loadDiff()
+        apply(diff)
     }
 
     private static func treeFile(_ change: GitCLI.BranchFileChange) -> ChangesTreeFile {
@@ -378,48 +391,61 @@ public final class ChangesOverlayStore {
         )
     }
 
+    private enum DiffResult {
+        case none
+        case loaded(GitCLI.DiffText)
+        case failed(String)
+    }
+
     private func loadDiff() async {
         diffLoadGeneration += 1
         let generation = diffLoadGeneration
+        let result = await fetchDiff(path: selectedPath, files: files, mode: mode, base: comparisonBase, fullFile: showsFullFile)
+        // A newer load may have finished meanwhile; the generation counter catches even a reselection of the same path.
+        guard generation == diffLoadGeneration else { return }
+        apply(result)
+    }
 
-        guard let worktreeURL, let selectedPath, let file = files.first(where: { $0.path == selectedPath }) else {
+    private func fetchDiff(
+        path: String?, files: [ChangesTreeFile], mode: Mode, base: String?, fullFile: Bool
+    ) async -> DiffResult {
+        guard let worktreeURL, let path, let file = files.first(where: { $0.path == path }) else { return .none }
+        do {
+            if file.kind == .untracked {
+                return .loaded(try await GitCLI.diffForUntracked(path, at: worktreeURL))
+            }
+            switch mode {
+            case .all, .uncommitted:
+                return .loaded(try await GitCLI.workingTreeDiff(
+                    for: path, origPath: file.origPath, against: base ?? "HEAD", fullFile: fullFile, at: worktreeURL
+                ))
+            case .committed:
+                guard let base else { return .none }
+                return .loaded(try await GitCLI.branchDiff(
+                    for: path, origPath: file.origPath, since: base, fullFile: fullFile, at: worktreeURL
+                ))
+            }
+        } catch {
+            return .failed(Self.describe(error))
+        }
+    }
+
+    private func apply(_ result: DiffResult) {
+        switch result {
+        case .none:
             diffText = nil
             diffRows = []
             diffErrorMessage = nil
             resetChangeNavigation()
-            return
-        }
-        let requestedMode = mode
-
-        do {
-            let diff: GitCLI.DiffText
-            if file.kind == .untracked {
-                diff = try await GitCLI.diffForUntracked(selectedPath, at: worktreeURL)
-            } else {
-                switch requestedMode {
-                case .all, .uncommitted:
-                    let ref = comparisonBase ?? "HEAD"
-                    diff = try await GitCLI.workingTreeDiff(
-                        for: selectedPath, origPath: file.origPath, against: ref, fullFile: showsFullFile, at: worktreeURL
-                    )
-                case .committed:
-                    guard let baseline = comparisonBase else { return }
-                    diff = try await GitCLI.branchDiff(
-                        for: selectedPath, origPath: file.origPath, since: baseline, fullFile: showsFullFile, at: worktreeURL
-                    )
-                }
-            }
-            // A newer `loadDiff()` may have finished meanwhile; the generation counter catches even a reselection of the same path.
-            guard generation == diffLoadGeneration else { return }
+        case .loaded(let diff):
             diffText = diff
             diffRows = diff.isBinary ? [] : UnifiedDiffRenderer.parse(diff.text)
             diffErrorMessage = nil
             updateChangeBlocks()
-        } catch {
-            guard generation == diffLoadGeneration else { return }
+        case .failed(let message):
             diffText = nil
             diffRows = []
-            diffErrorMessage = Self.describe(error)
+            diffErrorMessage = message
             resetChangeNavigation()
         }
     }
