@@ -33,7 +33,7 @@ struct ChangesOverlaySheet: View {
         .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
         .themedWindow(theme.palette)
         .resizableSheetWindow()
-        .fillsSheetParent(margin: Self.parentMargin, minimum: Self.minSize)
+        .fillsSheetParent(fraction: Self.parentFraction, minimum: Self.minSize)
         .dismissesOnBackdropClick { dismiss() }
         .onExitCommand { dismiss() }
         .closesSheetOnCommandW { dismiss() }
@@ -69,8 +69,8 @@ struct ChangesOverlaySheet: View {
     }
 
     private static let minSize = CGSize(width: 1000, height: 600)
-    private static let parentMargin: CGFloat = 28
-    private static let paneHeaderHeight: CGFloat = 32
+    private static let parentFraction: CGFloat = 0.86
+    private static let paneHeaderHeight: CGFloat = 36
 
     // MARK: - Header
 
@@ -85,7 +85,8 @@ struct ChangesOverlaySheet: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .frame(width: 280)
+        .controlSize(.regular)
+        .frame(width: 300)
     }
 
     private var infoBar: some View {
@@ -101,17 +102,13 @@ struct ChangesOverlaySheet: View {
             Spacer(minLength: 12)
             if !store.files.isEmpty { statsSummary }
             modePicker
-            Button { dismiss() } label: {
-                Label("Close", systemImage: "xmark")
-                    .labelStyle(.iconOnly)
-            }
-            .buttonStyle(.borderless)
+            iconButton("Close (Esc)", systemImage: "xmark", accessibilityLabel: "Close") { dismiss() }
             .keyboardShortcut(.cancelAction)
             .help("Close (Esc)")
         }
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: 48)
         .accessibilityElement(children: .contain)
     }
 
@@ -157,21 +154,16 @@ struct ChangesOverlaySheet: View {
             .fixedSize()
             .disabled(store.mode == .uncommitted)
             .accessibilityLabel("Compare against")
-            Button { store.stepBaseNewer() } label: {
-                Image(systemName: "chevron.up")
+            iconButton("Compare against a newer commit", systemImage: "chevron.up", accessibilityLabel: "Newer base commit") {
+                store.stepBaseNewer()
             }
-            .help("Compare against a newer commit")
-            .accessibilityLabel("Newer base commit")
             .disabled(store.mode == .uncommitted || store.baseOffset == 0)
-            Button { store.stepBaseOlder() } label: {
-                Image(systemName: "chevron.down")
+            iconButton("Compare against the previous commit", systemImage: "chevron.down", accessibilityLabel: "Older base commit") {
+                store.stepBaseOlder()
             }
-            .help("Compare against the previous commit")
-            .accessibilityLabel("Older base commit")
             .disabled(store.mode == .uncommitted || !store.canStepBaseOlder)
         }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
+        .controlSize(.regular)
     }
 
     private static func shortRef(_ ref: String) -> String {
@@ -285,10 +277,10 @@ struct ChangesOverlaySheet: View {
     private var treeHeader: some View {
         HStack(spacing: 6) {
             Text("Changes")
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
             Text("\(store.files.count)")
-                .font(.subheadline.monospacedDigit())
+                .font(.callout.monospacedDigit())
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityLabel("\(store.files.count) changed files")
             Spacer()
@@ -306,19 +298,26 @@ struct ChangesOverlaySheet: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 11))
-                .frame(width: 20, height: 20)
+                .font(.system(size: 14))
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .controlSize(.regular)
         .foregroundStyle(theme.palette.textSecondary)
         .help(title)
         .accessibilityLabel(accessibilityLabel ?? title)
     }
 
-    /// Plain `Divider()` with a drag gesture, not `HSplitView` (`updateConstraints` crash); global coordinates keep the drag in sync.
+    /// 1pt line with a wider drag hit area, not `HSplitView` (`updateConstraints` crash); global coordinates keep the drag in sync.
     private var treeWidthDivider: some View {
-        Divider()
+        theme.palette.separator
+            .frame(width: 1)
+            .overlay { dividerHitArea }
+    }
+
+    private var dividerHitArea: some View {
+        Color.clear
             .frame(width: 8)
             .contentShape(Rectangle())
             .onHover { hovering in
@@ -370,8 +369,9 @@ struct ChangesOverlaySheet: View {
     private func diffHeader(for file: ChangesTreeFile) -> some View {
         let directory = (file.path as NSString).deletingLastPathComponent
         return HStack(spacing: 8) {
+            FileTypeIcon(kind: .file(path: file.path))
             Text((file.path as NSString).lastPathComponent)
-                .font(.subheadline.weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .strikethrough(file.kind == .deleted)
                 .foregroundStyle(ChangesRowStyle.statusColor(file.kind, palette: theme.palette))
                 .lineLimit(1)
@@ -392,10 +392,13 @@ struct ChangesOverlaySheet: View {
                 Toggle(isOn: Binding(get: { store.showsFullFile }, set: { store.setShowsFullFile($0) })) {
                     Label("Full File", systemImage: "doc.plaintext")
                         .labelStyle(.iconOnly)
+                        .font(.system(size: 14))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
                 }
                 .toggleStyle(.button)
                 .buttonStyle(.borderless)
-                .controlSize(.small)
+                .controlSize(.regular)
                 .help("Show the entire file, not just the changed lines")
                 if let vsCodePath {
                     iconButton("Open Diff in VS Code", systemImage: "rectangle.split.2x1") {

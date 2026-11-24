@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum ChangesRowStyle {
     static let rowHeight: CGFloat = 22
@@ -25,6 +27,7 @@ struct ChangesFolderRow: View {
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .foregroundStyle(palette.textSecondary)
                 .frame(width: 12)
+            FileTypeIcon(kind: .folder(expanded: isExpanded))
             Text(folder.displayName)
                 .font(.callout)
                 .foregroundStyle(palette.textPrimary)
@@ -50,9 +53,7 @@ struct ChangesFileRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 12, height: 1)
-            Image(systemName: "doc")
-                .font(.system(size: 11))
-                .foregroundStyle(palette.textSecondary)
+            FileTypeIcon(kind: .file(path: file.path))
             Text((file.path as NSString).lastPathComponent)
                 .font(.callout)
                 .strikethrough(file.kind == .deleted)
@@ -106,5 +107,59 @@ struct ChangesFileRow: View {
             }
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+@MainActor
+protocol FileIconProvider {
+    func icon(forFile path: String) -> NSImage
+    func folderIcon(expanded: Bool) -> NSImage
+}
+
+@MainActor
+final class MacOSFileIconProvider: FileIconProvider {
+    static let shared = MacOSFileIconProvider()
+
+    private var cache: [String: NSImage] = [:]
+
+    func icon(forFile path: String) -> NSImage {
+        let ext = (path as NSString).pathExtension.lowercased()
+        return cached(ext) { UTType(filenameExtension: ext) ?? .data }
+    }
+
+    func folderIcon(expanded: Bool) -> NSImage {
+        cached("/folder") { .folder }
+    }
+
+    private func cached(_ key: String, type: () -> UTType) -> NSImage {
+        if let image = cache[key] { return image }
+        let image = NSWorkspace.shared.icon(for: type())
+        cache[key] = image
+        return image
+    }
+}
+
+struct FileTypeIcon: View {
+    enum Kind {
+        case file(path: String)
+        case folder(expanded: Bool)
+    }
+
+    let kind: Kind
+    var provider: any FileIconProvider = MacOSFileIconProvider.shared
+
+    var body: some View {
+        Image(nsImage: image)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+    }
+
+    private var image: NSImage {
+        switch kind {
+        case .file(let path): provider.icon(forFile: path)
+        case .folder(let expanded): provider.folderIcon(expanded: expanded)
+        }
     }
 }
