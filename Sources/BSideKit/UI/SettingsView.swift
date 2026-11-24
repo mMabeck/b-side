@@ -91,7 +91,6 @@ private struct AppearanceSettingsTab: View {
     @AppStorage(AppearanceSettingsKeys.mode) private var modeRaw = ThemeOverrideMode.useConfig.rawValue
     @AppStorage(AppearanceSettingsKeys.singleThemeName) private var singleThemeName = ""
     @AppStorage(FileIconSettings.key) private var fileIcons = FileIconSettings.followVSCode
-    @AppStorage(ChangesOverlayLayout.storageKey) private var changesLayout = ChangesOverlayLayout.classic.rawValue
     private var iconStore: FileIconStore { .shared }
 
     private var mode: ThemeOverrideMode {
@@ -143,13 +142,6 @@ private struct AppearanceSettingsTab: View {
                 }
                 .fixedSize()
                 .onAppear { iconStore.prepare() }
-                Picker("Changes Layout", selection: $changesLayout) {
-                    ForEach(ChangesOverlayLayout.allCases) { layout in
-                        Text(layout.label).tag(layout.rawValue)
-                    }
-                }
-                .fixedSize()
-                .help("Layout of the Show All Changes overlay")
                 Spacer()
             }
 

@@ -43,7 +43,6 @@ struct ChangesOverlayClassicLayout: View {
             ChangesBaseCompareMenu(store: store, palette: palette)
             Spacer(minLength: 12)
             if !store.files.isEmpty { ChangesStatsSummary(store: store, palette: palette) }
-            ChangesLayoutPicker()
             ChangesModePicker(store: store)
             ChangesIconButton(help: "Close (Esc)", systemImage: "xmark", accessibilityLabel: "Close", palette: palette) {
                 context.close()

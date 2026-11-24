@@ -59,22 +59,6 @@ struct ChangesModePicker: View {
     }
 }
 
-struct ChangesLayoutPicker: View {
-    @AppStorage(ChangesOverlayLayout.storageKey) private var layout = ChangesOverlayLayout.classic.rawValue
-
-    var body: some View {
-        Picker("Overlay layout", selection: $layout) {
-            ForEach(ChangesOverlayLayout.allCases) { layout in
-                Text(layout.label).tag(layout.rawValue)
-            }
-        }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .fixedSize()
-        .help("Overlay layout")
-    }
-}
-
 struct ChangesStatsSummary: View {
     let store: ChangesOverlayStore
     let palette: BSidePalette

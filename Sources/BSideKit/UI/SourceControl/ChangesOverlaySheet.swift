@@ -11,7 +11,6 @@ struct ChangesOverlaySheet: View {
     /// Fixed at presentation: the parent-following frame is owned by `fillsSheetParent`, so a later re-fit can't fight it.
     @State private var idealSize: CGSize
     @State private var vsCodePath: String?
-    @AppStorage(ChangesOverlayLayout.storageKey) private var layoutRaw = ChangesOverlayLayout.classic.rawValue
     @ObservedObject private var theme: GhosttyResolvedTheme = .shared
     @Environment(\.dismiss) private var dismiss
 
@@ -64,17 +63,8 @@ struct ChangesOverlaySheet: View {
             .background(navigationShortcuts)
     }
 
-    /// The one place that maps the layout setting to a view.
-    @ViewBuilder
     private var layoutContent: some View {
-        switch ChangesOverlayLayout(rawValue: layoutRaw) ?? .classic {
-        case .classic:
-            ChangesOverlayClassicLayout(context: context)
-        case .review:
-            ChangesOverlayReviewLayout(context: context)
-        case .split:
-            ChangesOverlaySplitLayout(context: context)
-        }
+        ChangesOverlayClassicLayout(context: context)
     }
 
     // Hidden buttons keep the shortcuts live whether focus is in the tree or the diff text view.
