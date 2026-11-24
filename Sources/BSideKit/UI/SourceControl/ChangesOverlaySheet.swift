@@ -26,15 +26,15 @@ struct ChangesOverlaySheet: View {
     var body: some View {
         VStack(spacing: 0) {
             infoBar
+            Divider()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(
-            minWidth: Self.minSize.width, idealWidth: Self.idealSize.width,
-            minHeight: Self.minSize.height, idealHeight: Self.idealSize.height
-        )
+        .frame(minWidth: Self.minSize.width, minHeight: Self.minSize.height)
         .themedWindow(theme.palette)
         .resizableSheetWindow()
+        .fillsSheetParent(margin: Self.parentMargin, minimum: Self.minSize)
+        .dismissesOnBackdropClick { dismiss() }
         .onExitCommand { dismiss() }
         .closesSheetOnCommandW { dismiss() }
         .onAppear {
@@ -69,10 +69,8 @@ struct ChangesOverlaySheet: View {
     }
 
     private static let minSize = CGSize(width: 1000, height: 600)
-    private static var idealSize: CGSize {
-        guard let frame = NSScreen.main?.visibleFrame else { return CGSize(width: 1400, height: 800) }
-        return CGSize(width: max(minSize.width, frame.width * 0.92), height: max(minSize.height, frame.height * 0.8))
-    }
+    private static let parentMargin: CGFloat = 28
+    private static let paneHeaderHeight: CGFloat = 32
 
     // MARK: - Header
 
@@ -91,25 +89,44 @@ struct ChangesOverlaySheet: View {
     }
 
     private var infoBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             if let branchName = store.branchName {
                 Text(branchName)
-                    .font(.callout.weight(.medium))
+                    .font(.headline)
+                    .foregroundStyle(theme.palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
             baseControls
-            Spacer()
-            if !store.files.isEmpty {
-                Text("\(store.files.count) file\(store.files.count == 1 ? "" : "s"), +\(store.totalAdded) \u{2212}\(store.totalRemoved)")
-                    .font(.system(.callout, design: .monospaced))
-            }
+            Spacer(minLength: 12)
+            if !store.files.isEmpty { statsSummary }
             modePicker
-            Button("Done") { dismiss() }
-                .keyboardShortcut(.defaultAction)
+            Button { dismiss() } label: {
+                Label("Close", systemImage: "xmark")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .keyboardShortcut(.cancelAction)
+            .help("Close (Esc)")
         }
         .foregroundStyle(theme.palette.textSecondary)
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .frame(height: 44)
         .accessibilityElement(children: .contain)
+    }
+
+    private var statsSummary: some View {
+        HStack(spacing: 6) {
+            Text("+\(store.totalAdded)").foregroundStyle(theme.palette.statusSuccess)
+            Text("\u{2212}\(store.totalRemoved)").foregroundStyle(theme.palette.statusError)
+            Text("\(store.files.count) file\(store.files.count == 1 ? "" : "s")")
+                .font(.callout)
+        }
+        .font(.callout.monospacedDigit())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "\(store.files.count) file\(store.files.count == 1 ? "" : "s"), \(store.totalAdded) additions, \(store.totalRemoved) deletions"
+        )
     }
 
     private var baseControls: some View {
@@ -214,6 +231,7 @@ struct ChangesOverlaySheet: View {
     private var treeList: some View {
         VStack(spacing: 0) {
             treeHeader
+            Divider()
             ScrollViewReader { proxy in
                 List(selection: selectionBinding) {
                     ForEach(store.visibleRows) { row in
@@ -266,24 +284,21 @@ struct ChangesOverlaySheet: View {
 
     private var treeHeader: some View {
         HStack(spacing: 6) {
-            Text("CHANGES")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(theme.palette.textSecondary)
-            Text("\(store.files.count)")
-                .font(.system(size: 10, weight: .semibold))
+            Text("Changes")
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.palette.textPrimary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(theme.palette.separator))
+            Text("\(store.files.count)")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityLabel("\(store.files.count) changed files")
             Spacer()
-            iconButton("Expand All", systemImage: "arrow.up.left.and.arrow.down.right") { store.expandAllFolders() }
-            iconButton("Collapse All", systemImage: "arrow.down.right.and.arrow.up.left") { store.collapseAllFolders() }
+            HStack(spacing: 2) {
+                iconButton("Expand All", systemImage: "arrow.up.left.and.arrow.down.right") { store.expandAllFolders() }
+                iconButton("Collapse All", systemImage: "arrow.down.right.and.arrow.up.left") { store.collapseAllFolders() }
+            }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.palette.separator).frame(height: 1) }
+        .padding(.horizontal, 12)
+        .frame(height: Self.paneHeaderHeight)
     }
 
     private func iconButton(
@@ -344,7 +359,7 @@ struct ChangesOverlaySheet: View {
         if let selectedPath = store.selectedPath, let file = store.files.first(where: { $0.path == selectedPath }) {
             VStack(alignment: .leading, spacing: 0) {
                 diffHeader(for: file)
-                Rectangle().fill(theme.palette.separator).frame(height: 1)
+                Divider()
                 diffContent
             }
         } else {
@@ -356,42 +371,44 @@ struct ChangesOverlaySheet: View {
         let directory = (file.path as NSString).deletingLastPathComponent
         return HStack(spacing: 8) {
             Text((file.path as NSString).lastPathComponent)
-                .font(.callout.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .strikethrough(file.kind == .deleted)
                 .foregroundStyle(ChangesRowStyle.statusColor(file.kind, palette: theme.palette))
                 .lineLimit(1)
             if !directory.isEmpty {
                 Text(directory)
                     .font(.caption)
-                    .foregroundStyle(theme.palette.textSecondary)
+                    .foregroundStyle(theme.palette.textDisabled)
                     .lineLimit(1)
                     .truncationMode(.head)
             }
             Text(SourceControlRowView.kindDescription(file.kind))
-                .font(.caption2)
-                .foregroundStyle(theme.palette.textDisabled)
+                .font(.caption)
+                .foregroundStyle(theme.palette.textSecondary)
                 .layoutPriority(1)
             Spacer(minLength: 8)
             changeNavigationControls
-            Toggle(isOn: Binding(get: { store.showsFullFile }, set: { store.setShowsFullFile($0) })) {
-                Label("Full File", systemImage: "doc.plaintext")
-                    .labelStyle(.iconOnly)
-            }
-            .toggleStyle(.button)
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-            .help("Show the entire file, not just the changed lines")
-            if let vsCodePath {
-                iconButton("Open Diff in VS Code", systemImage: "rectangle.split.2x1") {
-                    openDiffInVSCode(file: file, codePath: vsCodePath)
+            HStack(spacing: 2) {
+                Toggle(isOn: Binding(get: { store.showsFullFile }, set: { store.setShowsFullFile($0) })) {
+                    Label("Full File", systemImage: "doc.plaintext")
+                        .labelStyle(.iconOnly)
                 }
-            }
-            if let onOpenInEditor {
-                iconButton("Open in Editor", systemImage: "square.and.pencil") { onOpenInEditor(file.path) }
+                .toggleStyle(.button)
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Show the entire file, not just the changed lines")
+                if let vsCodePath {
+                    iconButton("Open Diff in VS Code", systemImage: "rectangle.split.2x1") {
+                        openDiffInVSCode(file: file, codePath: vsCodePath)
+                    }
+                }
+                if let onOpenInEditor {
+                    iconButton("Open in Editor", systemImage: "square.and.pencil") { onOpenInEditor(file.path) }
+                }
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 28)
+        .frame(height: Self.paneHeaderHeight)
         .background(theme.palette.surfaceBackground)
         .accessibilityElement(children: .contain)
     }
@@ -400,15 +417,18 @@ struct ChangesOverlaySheet: View {
     private var changeNavigationControls: some View {
         if store.changeCount > 0 {
             Text(changeCounterText)
-                .font(.system(size: 11).monospacedDigit())
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(theme.palette.textSecondary)
                 .accessibilityLabel(changeCounterText)
-            iconButton("Previous Change (\u{21E7}F7, \u{2325}\u{2191})", systemImage: "chevron.up", accessibilityLabel: "Previous Change") {
-                store.goToPreviousChange()
+            HStack(spacing: 2) {
+                iconButton("Previous Change (\u{21E7}F7, \u{2325}\u{2191})", systemImage: "chevron.up", accessibilityLabel: "Previous Change") {
+                    store.goToPreviousChange()
+                }
+                iconButton("Next Change (F7, \u{2325}\u{2193})", systemImage: "chevron.down", accessibilityLabel: "Next Change") {
+                    store.goToNextChange()
+                }
             }
-            iconButton("Next Change (F7, \u{2325}\u{2193})", systemImage: "chevron.down", accessibilityLabel: "Next Change") {
-                store.goToNextChange()
-            }
+            Divider().frame(height: 14)
         }
     }
 
