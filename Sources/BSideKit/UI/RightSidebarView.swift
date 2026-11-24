@@ -158,6 +158,7 @@ struct RightSidebarView: View {
                     sectionHeader(
                         "Staged Changes",
                         actionTitle: "Unstage All",
+                        actionHelp: "Move every staged change back to Changes",
                         action: { Task { await scStore.unstageAll() } }
                     )
                 }
@@ -177,6 +178,7 @@ struct RightSidebarView: View {
                     sectionHeader(
                         "Changes",
                         actionTitle: "Stage All",
+                        actionHelp: "Stage every change so it goes into the next commit",
                         action: { Task { await scStore.stageAll() } }
                     )
                 }
@@ -203,9 +205,10 @@ struct RightSidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .environment(\.defaultMinListRowHeight, ChangesRowStyle.rowHeight)
     }
 
-    private func sectionHeader(_ title: String, actionTitle: String, action: @escaping () -> Void) -> some View {
+    private func sectionHeader(_ title: String, actionTitle: String, actionHelp: String, action: @escaping () -> Void) -> some View {
         HStack {
             Text(title)
             Spacer()
@@ -213,6 +216,7 @@ struct RightSidebarView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(theme.palette.accent)
+                .help(actionHelp)
         }
     }
 
@@ -436,11 +440,9 @@ private struct SourceControlTreeRow<RowContent: View>: View {
 
     private func folderLabel(_ folder: ChangesTreeRowNode.Folder) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder")
-                .font(.system(size: 10))
-                .foregroundStyle(palette.textSecondary)
+            FileTypeIcon(kind: .folder(name: folder.displayName, expanded: isExpanded))
             Text(folder.displayName)
-                .font(.system(size: 11, weight: .medium))
+                .font(.callout)
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -448,40 +450,28 @@ private struct SourceControlTreeRow<RowContent: View>: View {
             if isHovering, onStageFolder != nil || onUnstageFolder != nil {
                 folderHoverButtons(folder)
             } else {
-                folderCounts(folder)
+                ChangesLineCounts(added: folder.linesAdded, removed: folder.linesRemoved, palette: palette)
             }
         }
-        .padding(.vertical, 1)
+        .frame(minHeight: ChangesRowStyle.rowHeight)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(folder.displayName), folder, \(folder.linesAdded) additions, \(folder.linesRemoved) deletions")
     }
 
-    private func folderCounts(_ folder: ChangesTreeRowNode.Folder) -> some View {
-        HStack(spacing: 4) {
-            if folder.linesAdded > 0 {
-                Text("+\(folder.linesAdded)").foregroundStyle(palette.statusSuccess)
-            }
-            if folder.linesRemoved > 0 {
-                Text("\u{2212}\(folder.linesRemoved)").foregroundStyle(palette.statusError)
-            }
-        }
-        .font(.system(size: 9, design: .monospaced))
-    }
-
     private func folderHoverButtons(_ folder: ChangesTreeRowNode.Folder) -> some View {
         HStack(spacing: 4) {
             if let onStageFolder {
-                folderIconButton("plus", label: "Stage \(folder.displayName)") { onStageFolder(node.leaves) }
+                folderIconButton("plus", label: "Stage \(folder.displayName)", help: "Stage all files in this folder") { onStageFolder(node.leaves) }
             }
             if let onUnstageFolder {
-                folderIconButton("minus", label: "Unstage \(folder.displayName)") { onUnstageFolder(node.leaves) }
+                folderIconButton("minus", label: "Unstage \(folder.displayName)", help: "Unstage all files in this folder") { onUnstageFolder(node.leaves) }
             }
         }
     }
 
-    private func folderIconButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+    private func folderIconButton(_ systemImage: String, label: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 10, weight: .semibold))
@@ -489,6 +479,7 @@ private struct SourceControlTreeRow<RowContent: View>: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(palette.textSecondary)
+        .help(help)
         .accessibilityLabel(label)
     }
 }

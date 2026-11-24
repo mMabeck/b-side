@@ -10,68 +10,41 @@ struct SourceControlRowView: View {
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(Self.badgeLetter(row.kind))
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(Self.badgeColor(row.kind, palette: palette))
-                .frame(width: 14, alignment: .center)
-                .accessibilityHidden(true)
-
-            Text(row.displayName)
-                .font(.system(size: 12))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+        HStack(spacing: 6) {
+            FileTypeIcon(kind: .file(path: row.path))
+            ChangesFileNameText(name: row.displayName, kind: row.kind, palette: palette)
 
             Spacer(minLength: 4)
 
             if isHovering && (onStage != nil || onUnstage != nil || onDiscard != nil) {
                 hoverButtons
             } else {
-                lineCounts
+                ChangesLineCounts(added: row.linesAdded, removed: row.linesRemoved, isBinary: row.isBinary, palette: palette)
             }
+            ChangesStatusBadge(kind: row.kind, palette: palette)
         }
-        .padding(.vertical, 2)
+        .frame(minHeight: ChangesRowStyle.rowHeight)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(Self.kindDescription(row.kind)), \(row.path)")
     }
 
-    @ViewBuilder
-    private var lineCounts: some View {
-        if row.isBinary {
-            Text("bin")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(palette.textDisabled)
-        } else {
-            HStack(spacing: 4) {
-                if let added = row.linesAdded, added > 0 {
-                    Text("+\(added)").foregroundStyle(palette.statusSuccess)
-                }
-                if let removed = row.linesRemoved, removed > 0 {
-                    Text("\u{2212}\(removed)").foregroundStyle(palette.statusError)
-                }
-            }
-            .font(.system(size: 10, design: .monospaced))
-        }
-    }
-
     private var hoverButtons: some View {
         HStack(spacing: 4) {
             if let onStage {
-                iconButton("plus", label: "Stage \(row.displayName)", action: onStage)
+                iconButton("plus", label: "Stage \(row.displayName)", help: "Stage this file", action: onStage)
             }
             if let onUnstage {
-                iconButton("minus", label: "Unstage \(row.displayName)", action: onUnstage)
+                iconButton("minus", label: "Unstage \(row.displayName)", help: "Unstage this file", action: onUnstage)
             }
             if let onDiscard {
-                iconButton("arrow.uturn.backward", label: "Discard changes to \(row.displayName)", action: onDiscard)
+                iconButton("arrow.uturn.backward", label: "Discard changes to \(row.displayName)", help: "Discard changes to this file", action: onDiscard)
             }
         }
     }
 
-    private func iconButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ systemImage: String, label: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 10, weight: .semibold))
@@ -79,6 +52,7 @@ struct SourceControlRowView: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(palette.textSecondary)
+        .help(help)
         .accessibilityLabel(label)
     }
 
@@ -91,17 +65,6 @@ struct SourceControlRowView: View {
         case .typeChanged: return "T"
         case .untracked: return "U"
         case .conflicted: return "C"
-        }
-    }
-
-    static func badgeColor(_ kind: GitCLI.FileChange.Kind, palette: BSidePalette) -> Color {
-        switch kind {
-        case .added, .untracked:
-            return palette.statusSuccess
-        case .deleted, .conflicted:
-            return palette.statusError
-        case .modified, .renamed, .typeChanged:
-            return palette.accent
         }
     }
 
