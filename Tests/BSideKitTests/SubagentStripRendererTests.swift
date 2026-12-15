@@ -48,17 +48,51 @@ struct SubagentStripRendererTests {
     }
 
     @Test("Each run state renders its own status row text", arguments: [
-        (state: ChildRunState.active, now: 18.0, expectedSubstrings: ["working", "18s"]),
+        (state: ChildRunState.active, now: 18.0, expectedSubstrings: ["⠴ 18s"]),
         (state: ChildRunState.blocked, now: 7.0, expectedSubstrings: ["waiting for you"]),
-        (state: ChildRunState.completed, now: 999.0, expectedSubstrings: ["done", "10s"]),
+        (state: ChildRunState.completed, now: 999.0, expectedSubstrings: ["✔", "10s"]),
         (state: ChildRunState.failed, now: 0.0, expectedSubstrings: ["failed"]),
     ])
     func statusRowReflectsRunState(state: ChildRunState, now: Double, expectedSubstrings: [String]) {
         let run = makeRun(id: "c1", state: state)
         let result = SubagentStripRenderer.render(runs: [run], viewedChildId: nil, columns: 120, now: Date(timeIntervalSinceReferenceDate: now))
-        let statusRow = result.lines[SubagentStripRenderer.cardRowCount - 2]
+        let statusRow = plain(result.lines[SubagentStripRenderer.cardRowCount - 2])
         for substring in expectedSubstrings {
             #expect(statusRow.contains(substring))
         }
+    }
+
+    private func plain(_ line: String) -> String {
+        line.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+    }
+
+    @Test("Cards mirror Pi's inline card: magenta frame, dim task, earlier-items row, tool rows and a stats footer")
+    func inlineCardLook() {
+        var active = makeRun(id: "c1", agent: "planner1", label: "Plan admin page features", tools: (1...6).map { "read file\($0).swift" })
+        active.statistics = RunStatistics(turns: 20, input: 40, output: 6400, cacheRead: 742_000, cacheWrite: 59_000, contextTokens: 60_000, model: "claude-bridge/claude-opus-5-5")
+        var done = makeRun(id: "c2", agent: "builder1", label: "Fix it", state: .completed, tools: ["$ ls", "edit a.swift"])
+        done.statistics = RunStatistics(turns: 3, output: 900, model: "m")
+        let result = SubagentStripRenderer.render(runs: [active, done], viewedChildId: nil, columns: 170, now: Date(timeIntervalSinceReferenceDate: 82))
+        let rows = result.lines.map(plain)
+
+        let first = result.lines[0]
+        #expect(first.contains("\u{1B}[35m┌─ "))
+        #expect(first.contains("\u{1B}[35mplanner1"))
+        #expect(first.contains("\u{1B}[2m · Plan admin page features"))
+        #expect(rows[1].contains("... 3 earlier items"))
+        #expect(rows[2].contains("→ read file4.swift"))
+        #expect(result.lines[2].contains("\u{1B}[35m file4.swift"))
+        #expect(rows[5].contains("⠴ 1m 22s · 20 turns ↑40 ↓6.4k R742k W59k ctx:60k claude-bridge/claude-opus-5-5"))
+        #expect(rows[5].contains("✔ 10s · 3 turns ↓900 m"))
+        #expect(!rows[2].contains("earlier"))
+    }
+
+    @Test("A failed tool row is drawn red and a run without statistics has a bare footer")
+    func failedRowAndBareFooter() {
+        var run = makeRun(id: "c1", tools: ["read a"])
+        run.toolCallRows[0].state = .failed
+        let result = SubagentStripRenderer.render(runs: [run], viewedChildId: nil, columns: 60, now: Date(timeIntervalSinceReferenceDate: 5))
+        #expect(result.lines[1].contains("\u{1B}[31m a"))
+        #expect(!plain(result.lines[SubagentStripRenderer.cardRowCount - 2]).contains("·"))
     }
 }

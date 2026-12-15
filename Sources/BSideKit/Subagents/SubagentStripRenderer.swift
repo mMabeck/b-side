@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SubagentStripRenderer {
-    public static let cardBodyRowCount = 4
+    public static let cardBodyRowCount = 5
     public static let cardRowCount = cardBodyRowCount + 2
     public static let labelRowCount = 1
     public static let totalRowCount = cardRowCount + labelRowCount
@@ -94,20 +94,17 @@ public enum SubagentStripRenderer {
     }
 
     private static func renderCard(_ run: ChildRun, width: Int, isViewed: Bool, now: Date) -> [String] {
-        let isFinished = run.state == .completed || run.state == .failed
-        let color: String
+        let borderColor: String
         switch run.state {
-        case .active: color = SGR.magenta
-        case .blocked: color = SGR.yellow
-        case .failed: color = SGR.red
-        case .completed: color = SGR.brightBlack
+        case .active: borderColor = SGR.magenta
+        case .blocked: borderColor = SGR.yellow
+        case .failed: borderColor = SGR.red
+        case .completed: borderColor = SGR.dim + SGR.magenta
         }
-        let bodyColor = isFinished ? SGR.brightBlack : ""
+        let argumentStyle = run.state == .completed ? SGR.dim + SGR.magenta : SGR.magenta
 
         let inner = width - 2
-        let title = run.taskLabel.isEmpty ? run.agent : "\(run.agent) · \(run.taskLabel)"
         let room = max(0, inner - 3)
-        let clippedTitle = clip(title, width: room)
 
         let topLeft = isViewed ? "╔═ " : "┌─ "
         let topRight = isViewed ? "╗" : "┐"
@@ -116,47 +113,65 @@ public enum SubagentStripRenderer {
         let horizontal = isViewed ? "═" : "─"
         let vertical = isViewed ? "║" : "│"
 
-        let fillCount = max(0, inner - 3 - cellWidth(of: clippedTitle))
-        let titleStyle = isViewed ? SGR.bold + color : color
+        var titleSegments = [Segment(run.agent, (isViewed ? SGR.bold : "") + SGR.magenta)]
+        if !run.taskLabel.isEmpty { titleSegments.append(Segment(" · \(run.taskLabel)", SGR.dim)) }
+        let title = clipSegments(titleSegments, width: room)
+
+        let fillCount = max(0, room - title.cells)
         var lines: [String] = []
         lines.append(
-            titleStyle + topLeft + SGR.reset + titleStyle + clippedTitle + SGR.reset
-                + color + " " + String(repeating: horizontal, count: fillCount) + topRight + SGR.reset
+            paint(topLeft, borderColor) + title.styled
+                + paint(" " + String(repeating: horizontal, count: fillCount) + topRight, borderColor)
         )
 
-        func bodyRow(_ text: String, textColor: String) -> String {
-            let visible = fit(text, width: inner - 2)
-            return color + vertical + SGR.reset + " " + textColor + visible + SGR.reset + " " + color + vertical + SGR.reset
+        func bodyRow(_ segments: [Segment]) -> String {
+            paint(vertical, borderColor) + " " + fitSegments(segments, width: inner - 2) + " " + paint(vertical, borderColor)
         }
 
-        var toolRows = run.toolLines.suffix(cardBodyRowCount - 1).map { line in bodyRow("→ \(line)", textColor: bodyColor) }
-        while toolRows.count < cardBodyRowCount - 1 {
-            toolRows.append(bodyRow("", textColor: bodyColor))
+        let toolRows = run.toolCallRows
+        let skipped = toolRows.count > cardBodyRowCount - 1 ? toolRows.count - (cardBodyRowCount - 2) : 0
+        var bodySegments: [[Segment]] = []
+        if skipped > 0 { bodySegments.append([Segment("... \(skipped) earlier items", SGR.dim)]) }
+        for row in toolRows.dropFirst(skipped) {
+            bodySegments.append(toolRowSegments(row, argumentStyle: argumentStyle))
         }
-        lines.append(contentsOf: toolRows)
+        while bodySegments.count < cardBodyRowCount - 1 { bodySegments.append([]) }
+        lines.append(contentsOf: bodySegments.map(bodyRow))
 
+        lines.append(bodyRow(footerSegments(run, now: now)))
+        lines.append(paint(botLeft + String(repeating: horizontal, count: inner) + botRight, borderColor))
+        return lines
+    }
+
+    private static func toolRowSegments(_ row: ToolCallRow, argumentStyle: String) -> [Segment] {
+        let parts = row.line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
+        let name = parts.first.map(String.init) ?? ""
+        let arguments = parts.count > 1 ? String(parts[1]) : ""
+        let style = row.state == .failed ? SGR.red : argumentStyle
+        var segments = [Segment("→ \(name)", SGR.dim)]
+        if !arguments.isEmpty { segments.append(Segment(" \(arguments)", style)) }
+        return segments
+    }
+
+    private static func footerSegments(_ run: ChildRun, now: Date) -> [Segment] {
         let elapsed = (run.endedAt ?? now).timeIntervalSince(run.startedAt)
-        let statusText: String
-        let statusColor: String
+        let duration = formatElapsed(elapsed)
+        var segments: [Segment]
         switch run.state {
         case .active:
             let frame = spinnerFrames[max(0, Int(elapsed / spinnerFrameInterval)) % spinnerFrames.count]
-            statusText = "\(frame) working  \(formatElapsed(elapsed))"
-            statusColor = color
+            segments = [Segment("\(frame)", SGR.magenta), Segment(" \(duration)", SGR.dim)]
         case .blocked:
-            statusText = "! waiting for you  \(formatElapsed(elapsed))"
-            statusColor = color
+            segments = [Segment("!", SGR.yellow), Segment(" waiting for you \(duration)", SGR.dim)]
         case .completed:
-            statusText = "✔ done  \(formatElapsed(elapsed))"
-            statusColor = bodyColor
+            segments = [Segment("✔", SGR.dim), Segment(" \(duration)", SGR.dim)]
         case .failed:
-            statusText = "✗ failed  \(formatElapsed(elapsed))"
-            statusColor = color
+            segments = [Segment("✗", SGR.red), Segment(" failed \(duration)", SGR.dim)]
         }
-        lines.append(bodyRow(statusText, textColor: statusColor))
-
-        lines.append(color + botLeft + String(repeating: horizontal, count: inner) + botRight + SGR.reset)
-        return lines
+        if run.statistics != RunStatistics() {
+            segments.append(Segment(" · \(RunStatisticsFormatter.format(run.statistics))", SGR.dim))
+        }
+        return segments
     }
 
     private static func renderLabelRow(runs: [ChildRun], columns: Int, hiddenCount: Int) -> (String, Range<Int>?) {
@@ -194,32 +209,64 @@ public enum SubagentStripRenderer {
         return "\(minutes)m \(String(format: "%02d", seconds))s"
     }
 
+    struct Segment {
+        let text: String
+        let style: String
+        init(_ text: String, _ style: String = "") {
+            self.text = text
+            self.style = style
+        }
+    }
+
+    private static func paint(_ text: String, _ style: String) -> String {
+        style.isEmpty || text.isEmpty ? text : style + text + SGR.reset
+    }
+
     static func fit(_ text: String, width: Int) -> String {
-        let clipped = clip(text, width: width)
-        return clipped + String(repeating: " ", count: max(0, width - cellWidth(of: clipped)))
+        fitSegments([Segment(text)], width: width)
+    }
+
+    static func fitSegments(_ segments: [Segment], width: Int) -> String {
+        let clipped = clipSegments(segments, width: width)
+        return clipped.styled + String(repeating: " ", count: max(0, width - clipped.cells))
+    }
+
+    static func clip(_ text: String, width: Int) -> String {
+        clipSegments([Segment(text)], width: width).styled
     }
 
     /// Flattens newlines, tabs and other control characters to single spaces so a tool line
     /// (e.g. a heredoc command) stays on one row, then clips to `width` terminal cells.
-    static func clip(_ text: String, width: Int) -> String {
-        var result = ""
+    /// Whitespace collapsing carries across segment boundaries.
+    static func clipSegments(_ segments: [Segment], width: Int) -> (styled: String, cells: Int) {
+        var styled = ""
         var used = 0
         var lastWasSpace = false
-        for character in text {
-            let isBreak = character.isWhitespace || character.unicodeScalars.contains { $0.properties.generalCategory == .control }
-            if isBreak {
-                if lastWasSpace || result.isEmpty { continue }
-                lastWasSpace = true
-            } else {
-                lastWasSpace = false
+        var isEmpty = true
+        var full = false
+        for segment in segments where !full {
+            var chunk = ""
+            for character in segment.text {
+                let isBreak = character.isWhitespace || character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+                if isBreak {
+                    if lastWasSpace || isEmpty { continue }
+                    lastWasSpace = true
+                } else {
+                    lastWasSpace = false
+                }
+                let piece: Character = isBreak ? " " : character
+                let pieceWidth = cellWidth(of: piece)
+                guard used + pieceWidth <= width else {
+                    full = true
+                    break
+                }
+                chunk.append(piece)
+                used += pieceWidth
+                isEmpty = false
             }
-            let piece: Character = isBreak ? " " : character
-            let pieceWidth = cellWidth(of: piece)
-            guard used + pieceWidth <= width else { break }
-            result.append(piece)
-            used += pieceWidth
+            styled += paint(chunk, segment.style)
         }
-        return result
+        return (styled, used)
     }
 
     static func cellWidth(of text: String) -> Int {
