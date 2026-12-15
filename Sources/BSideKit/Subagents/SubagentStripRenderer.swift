@@ -42,7 +42,6 @@ public enum SubagentStripRenderer {
         static let magenta = "\u{1B}[35m"
         static let yellow = "\u{1B}[33m"
         static let red = "\u{1B}[31m"
-        static let brightBlack = "\u{1B}[90m"
     }
 
     public static func render(runs: [ChildRun], viewedChildId: String?, columns: Int, now: Date) -> Result {
@@ -229,10 +228,6 @@ public enum SubagentStripRenderer {
     static func fitSegments(_ segments: [Segment], width: Int) -> String {
         let clipped = clipSegments(segments, width: width)
         return clipped.styled + String(repeating: " ", count: max(0, width - clipped.cells))
-    }
-
-    static func clip(_ text: String, width: Int) -> String {
-        clipSegments([Segment(text)], width: width).styled
     }
 
     /// Flattens newlines, tabs and other control characters to single spaces so a tool line

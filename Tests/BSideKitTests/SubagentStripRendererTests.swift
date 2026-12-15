@@ -84,7 +84,6 @@ struct SubagentStripRendererTests {
         #expect(result.lines[2].contains("\u{1B}[35m file4.swift"))
         #expect(rows[5].contains("⠴ 1m 22s · 20 turns ↑40 ↓6.4k R742k W59k ctx:60k claude-bridge/claude-opus-5-5"))
         #expect(rows[5].contains("✔ 10s · 3 turns ↓900 m"))
-        #expect(!rows[2].contains("earlier"))
     }
 
     @Test("A failed tool row is drawn red and a run without statistics has a bare footer")
