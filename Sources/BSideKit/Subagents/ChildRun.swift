@@ -7,12 +7,26 @@ public enum ChildRunState: Sendable, Equatable {
     case failed
 }
 
-/// `line` is formatted once, on `message_end`; later events only update `state`.
+/// `spans` are formatted once, on `message_end`; later events only update `state`.
 public struct ToolCallRow: Identifiable, Sendable, Equatable {
     public let id: String
     public var name: String
-    public var line: String
+    public var spans: [ToolCallSpan]
     public var state: ToolCallRowState = .running
+
+    public var line: String { spans.map(\.text).joined() }
+}
+
+public struct ToolCallSpan: Sendable, Equatable {
+    public enum Role: Sendable { case muted, accent, output, detail, warning }
+
+    public let role: Role
+    public let text: String
+
+    public init(_ role: Role, _ text: String) {
+        self.role = role
+        self.text = text
+    }
 }
 
 public enum ToolCallRowState: Sendable, Equatable {
@@ -27,6 +41,7 @@ public struct ChildRun: Identifiable, Sendable, Equatable {
     public var agent: String
     public var taskLabel: String
     public var openingLine: String?
+    public var colors: CardColors
     public var toolCallRows: [ToolCallRow] = []
     public var state: ChildRunState = .active
     public var statistics = RunStatistics()
@@ -41,6 +56,7 @@ public struct ChildRun: Identifiable, Sendable, Equatable {
         agent: String,
         taskLabel: String,
         openingLine: String? = nil,
+        colors: CardColors = CardColors(),
         startedAt: Date = Date()
     ) {
         self.id = id
@@ -48,6 +64,7 @@ public struct ChildRun: Identifiable, Sendable, Equatable {
         self.agent = agent
         self.taskLabel = taskLabel
         self.openingLine = openingLine
+        self.colors = colors
         self.startedAt = startedAt
     }
 
@@ -55,7 +72,9 @@ public struct ChildRun: Identifiable, Sendable, Equatable {
         get { toolCallRows.map(\.line) }
         set {
             toolCallRows = newValue.enumerated().map { offset, line in
-                ToolCallRow(id: "\(offset)", name: "", line: line, state: .completed)
+                let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+                let spans = [ToolCallSpan(.muted, parts.first ?? "")] + parts.dropFirst().map { ToolCallSpan(.accent, " \($0)") }
+                return ToolCallRow(id: "\(offset)", name: "", spans: spans, state: .completed)
             }
         }
     }

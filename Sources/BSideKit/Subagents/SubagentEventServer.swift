@@ -144,8 +144,9 @@ public final class SubagentEventServer: @unchecked Sendable {
             let agent = object["agent"]?.stringValue ?? "agent"
             let taskLabel = object["taskLabel"]?.stringValue ?? ""
             let openingLine = object["openingLine"]?.stringValue
+            let colors = CardColors(themeColors: object["colors"])
             Task { @MainActor [store] in
-                store.beginRun(taskId: taskId, childId: childId, agent: agent, taskLabel: taskLabel, openingLine: openingLine)
+                store.beginRun(taskId: taskId, childId: childId, agent: agent, taskLabel: taskLabel, openingLine: openingLine, colors: colors)
             }
             respond(status: 204, on: connection)
         case "events":

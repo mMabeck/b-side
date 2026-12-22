@@ -86,6 +86,23 @@ struct SubagentStripRendererTests {
         #expect(rows[5].contains("✔ 10s · 3 turns ↓900 m"))
     }
 
+    @Test("Cards use the theme colours Pi sends, with each part of a tool row in its own colour")
+    func themeColors() {
+        var run = makeRun(id: "c1")
+        run.colors = CardColors(themeColors: .object([
+            "accent": .string("#ff79c6"), "borderAccent": .string("#ff79c6"), "muted": .string("#6272a4"),
+            "dim": .string("#4a4f6a"), "toolOutput": .string("#6272a4"), "warning": .string("nonsense"),
+        ]))
+        run.toolCallRows = [ToolCallRow(id: "t", name: "bash", spans: ToolCallLineFormatter.spans(
+            toolName: "bash", args: ["command": .string("sleep 10"), "description": .string("Wait ten seconds")]
+        ))]
+        let lines = SubagentStripRenderer.render(runs: [run], viewedChildId: nil, columns: 80, now: Date(timeIntervalSinceReferenceDate: 5)).lines
+        #expect(lines[0].contains("\u{1B}[38;2;255;121;198m┌─ "))
+        #expect(lines[0].contains("\u{1B}[38;2;74;79;106m · Task"))
+        #expect(lines[1].contains("\u{1B}[38;2;98;114;164mWait ten seconds"))
+        #expect(run.colors.warning == CardColors().warning)
+    }
+
     @Test("A failed tool row is drawn red and a run without statistics has a bare footer")
     func failedRowAndBareFooter() {
         var run = makeRun(id: "c1", tools: ["read a"])

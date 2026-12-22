@@ -9,6 +9,7 @@ private typealias Case = (toolName: String, args: [String: JSONValue], expected:
 private let cases: [Case] = [
     (toolName: "bash", args: ["command": JSONValue.string("ls -la")], expected: "$ ls -la"),
     (toolName: "bash", args: ["command": JSONValue.string(String(repeating: "a", count: 80))], expected: "$ \(String(repeating: "a", count: 60))..."),
+    (toolName: "bash", args: ["command": JSONValue.string("ls"), "description": JSONValue.string(" List files ")], expected: "$ List files"),
     (toolName: "read", args: ["path": JSONValue.string("/tmp/x.swift"), "symbol": JSONValue.string("Foo.bar")], expected: "read /tmp/x.swift::Foo.bar"),
     (toolName: "read", args: ["path": JSONValue.string("/tmp/x.swift"), "offset": JSONValue.number(10), "limit": JSONValue.number(5)], expected: "read /tmp/x.swift:10-14"),
     (toolName: "read", args: ["path": JSONValue.string("\(NSHomeDirectory())/project/file.swift")], expected: "read ~/project/file.swift"),

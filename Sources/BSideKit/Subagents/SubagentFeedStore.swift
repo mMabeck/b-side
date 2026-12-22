@@ -29,6 +29,7 @@ public final class SubagentFeedStore {
         agent: String,
         taskLabel: String,
         openingLine: String? = nil,
+        colors: CardColors = CardColors(),
         startedAt: Date = Date()
     ) {
         var runs = runsByTask[taskId] ?? []
@@ -36,6 +37,7 @@ public final class SubagentFeedStore {
             runs[index].agent = agent
             runs[index].taskLabel = taskLabel
             runs[index].openingLine = openingLine
+            runs[index].colors = colors
         } else {
             runs.append(ChildRun(
                 id: childId,
@@ -43,6 +45,7 @@ public final class SubagentFeedStore {
                 agent: agent,
                 taskLabel: taskLabel,
                 openingLine: openingLine,
+                colors: colors,
                 startedAt: startedAt
             ))
         }
@@ -70,12 +73,12 @@ public final class SubagentFeedStore {
                     }
                     for call in toolCalls {
                         guard let id = call.id, let name = call.name else { continue }
-                        let line = ToolCallLineFormatter.format(toolName: name, args: call.arguments)
+                        let spans = ToolCallLineFormatter.spans(toolName: name, args: call.arguments)
                         if let index = run.toolCallRows.firstIndex(where: { $0.id == id }) {
                             run.toolCallRows[index].name = name
-                            run.toolCallRows[index].line = line
+                            run.toolCallRows[index].spans = spans
                         } else {
-                            run.toolCallRows.append(ToolCallRow(id: id, name: name, line: line))
+                            run.toolCallRows.append(ToolCallRow(id: id, name: name, spans: spans))
                         }
                         if isQuestionTool(name) {
                             run.state = .blocked

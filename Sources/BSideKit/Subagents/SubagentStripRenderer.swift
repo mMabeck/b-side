@@ -34,14 +34,10 @@ public enum SubagentStripRenderer {
     /// Pi's own spinner rate.
     public static let spinnerFrameInterval: TimeInterval = 0.08
 
-    // Terminal palette codes, not RGB, so colours follow the Ghostty theme.
     private enum SGR {
         static let reset = "\u{1B}[0m"
         static let dim = "\u{1B}[2m"
         static let bold = "\u{1B}[1m"
-        static let magenta = "\u{1B}[35m"
-        static let yellow = "\u{1B}[33m"
-        static let red = "\u{1B}[31m"
     }
 
     public static func render(runs: [ChildRun], viewedChildId: String?, columns: Int, now: Date) -> Result {
@@ -93,14 +89,14 @@ public enum SubagentStripRenderer {
     }
 
     private static func renderCard(_ run: ChildRun, width: Int, isViewed: Bool, now: Date) -> [String] {
+        let colors = run.colors
         let borderColor: String
         switch run.state {
-        case .active: borderColor = SGR.magenta
-        case .blocked: borderColor = SGR.yellow
-        case .failed: borderColor = SGR.red
-        case .completed: borderColor = SGR.dim + SGR.magenta
+        case .active: borderColor = colors.border
+        case .blocked: borderColor = colors.warning
+        case .failed: borderColor = colors.error
+        case .completed: borderColor = SGR.dim + colors.border
         }
-        let argumentStyle = run.state == .completed ? SGR.dim + SGR.magenta : SGR.magenta
 
         let inner = width - 2
         let room = max(0, inner - 3)
@@ -112,8 +108,8 @@ public enum SubagentStripRenderer {
         let horizontal = isViewed ? "═" : "─"
         let vertical = isViewed ? "║" : "│"
 
-        var titleSegments = [Segment(run.agent, (isViewed ? SGR.bold : "") + SGR.magenta)]
-        if !run.taskLabel.isEmpty { titleSegments.append(Segment(" · \(run.taskLabel)", SGR.dim)) }
+        var titleSegments = [Segment(run.agent, (isViewed ? SGR.bold : "") + colors.accent)]
+        if !run.taskLabel.isEmpty { titleSegments.append(Segment(" · \(run.taskLabel)", colors.dim)) }
         let title = clipSegments(titleSegments, width: room)
 
         let fillCount = max(0, room - title.cells)
@@ -130,9 +126,9 @@ public enum SubagentStripRenderer {
         let toolRows = run.toolCallRows
         let skipped = toolRows.count > cardBodyRowCount - 1 ? toolRows.count - (cardBodyRowCount - 2) : 0
         var bodySegments: [[Segment]] = []
-        if skipped > 0 { bodySegments.append([Segment("... \(skipped) earlier items", SGR.dim)]) }
+        if skipped > 0 { bodySegments.append([Segment("... \(skipped) earlier items", colors.muted)]) }
         for row in toolRows.dropFirst(skipped) {
-            bodySegments.append(toolRowSegments(row, argumentStyle: argumentStyle))
+            bodySegments.append(toolRowSegments(row, colors: colors, isFinished: run.state == .completed))
         }
         while bodySegments.count < cardBodyRowCount - 1 { bodySegments.append([]) }
         lines.append(contentsOf: bodySegments.map(bodyRow))
@@ -142,33 +138,37 @@ public enum SubagentStripRenderer {
         return lines
     }
 
-    private static func toolRowSegments(_ row: ToolCallRow, argumentStyle: String) -> [Segment] {
-        let parts = row.line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
-        let name = parts.first.map(String.init) ?? ""
-        let arguments = parts.count > 1 ? String(parts[1]) : ""
-        let style = row.state == .failed ? SGR.red : argumentStyle
-        var segments = [Segment("→ \(name)", SGR.dim)]
-        if !arguments.isEmpty { segments.append(Segment(" \(arguments)", style)) }
-        return segments
+    private static func toolRowSegments(_ row: ToolCallRow, colors: CardColors, isFinished: Bool) -> [Segment] {
+        [Segment("→ ", colors.muted)] + row.spans.map { span in
+            switch span.role {
+            case .muted: Segment(span.text, colors.muted)
+            case _ where row.state == .failed: Segment(span.text, colors.error)
+            case .accent: Segment(span.text, (isFinished ? SGR.dim : "") + colors.accent)
+            case .output: Segment(span.text, colors.toolOutput)
+            case .detail: Segment(span.text, colors.dim)
+            case .warning: Segment(span.text, colors.warning)
+            }
+        }
     }
 
     private static func footerSegments(_ run: ChildRun, now: Date) -> [Segment] {
+        let colors = run.colors
         let elapsed = (run.endedAt ?? now).timeIntervalSince(run.startedAt)
         let duration = formatElapsed(elapsed)
         var segments: [Segment]
         switch run.state {
         case .active:
             let frame = spinnerFrames[max(0, Int(elapsed / spinnerFrameInterval)) % spinnerFrames.count]
-            segments = [Segment("\(frame)", SGR.magenta), Segment(" \(duration)", SGR.dim)]
+            segments = [Segment("\(frame)", colors.accent), Segment(" \(duration)", colors.dim)]
         case .blocked:
-            segments = [Segment("!", SGR.yellow), Segment(" waiting for you \(duration)", SGR.dim)]
+            segments = [Segment("!", colors.warning), Segment(" waiting for you \(duration)", colors.dim)]
         case .completed:
-            segments = [Segment("✔", SGR.dim), Segment(" \(duration)", SGR.dim)]
+            segments = [Segment("✔", colors.dim), Segment(" \(duration)", colors.dim)]
         case .failed:
-            segments = [Segment("✗", SGR.red), Segment(" failed \(duration)", SGR.dim)]
+            segments = [Segment("✗", colors.error), Segment(" failed \(duration)", colors.dim)]
         }
         if run.statistics != RunStatistics() {
-            segments.append(Segment(" · \(RunStatisticsFormatter.format(run.statistics))", SGR.dim))
+            segments.append(Segment(" · \(RunStatisticsFormatter.format(run.statistics))", colors.dim))
         }
         return segments
     }
@@ -195,7 +195,7 @@ public enum SubagentStripRenderer {
         let hintLowerBound = min(hintStart + 1, columns)
         let hintUpperBound = min(columns, hintStart + 1 + hint.count)
         let hintRange = hintLowerBound..<max(hintLowerBound, hintUpperBound)
-        return (SGR.dim + padded + SGR.reset, hintRange.isEmpty ? nil : hintRange)
+        return (paint(padded, runs.first?.colors.muted ?? SGR.dim), hintRange.isEmpty ? nil : hintRange)
     }
 
     static func formatElapsed(_ interval: TimeInterval) -> String {

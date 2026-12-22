@@ -2,76 +2,61 @@ import Foundation
 
 public enum ToolCallLineFormatter {
     public static func format(toolName: String, args: [String: JSONValue]) -> String {
+        spans(toolName: toolName, args: args).map(\.text).joined()
+    }
+
+    /// Mirrors `formatToolCall` in Pi's subagent extension, including which theme colour each part gets.
+    public static func spans(toolName: String, args: [String: JSONValue]) -> [ToolCallSpan] {
+        func path(default fallback: String) -> String {
+            shortenPath(args["file_path"]?.stringValue ?? args["path"]?.stringValue ?? fallback)
+        }
+        func text(_ key: String, default fallback: String = "") -> String {
+            args[key]?.stringValue ?? fallback
+        }
+        func call(_ argument: String, _ detail: ToolCallSpan? = nil) -> [ToolCallSpan] {
+            [ToolCallSpan(.muted, "\(toolName) "), ToolCallSpan(.accent, argument)] + (detail.map { [$0] } ?? [])
+        }
+
         switch toolName {
         case "bash":
-            let command = args["command"]?.stringValue ?? "..."
-            return "$ \(clip(command, 60))"
+            let description = text("description").trimmingCharacters(in: .whitespacesAndNewlines)
+            let preview = description.isEmpty ? clip(text("command", default: "..."), 60) : clip(description, 80)
+            return [ToolCallSpan(.muted, "$ "), ToolCallSpan(.output, preview)]
         case "read":
-            let rawPath = args["file_path"]?.stringValue ?? args["path"]?.stringValue ?? "..."
-            var text = "read \(shortenPath(rawPath))"
-            if let symbol = args["symbol"]?.stringValue {
-                text += "::\(symbol)"
-            } else if args["offset"] != nil || args["limit"] != nil {
-                let startLine = args["offset"]?.intValue ?? 1
-                if let limit = args["limit"]?.intValue {
-                    text += ":\(startLine)-\(startLine + limit - 1)"
-                } else {
-                    text += ":\(startLine)"
-                }
-            }
-            return text
+            return call(path(default: "..."), readRange(args).map { ToolCallSpan(.warning, $0) })
         case "search":
-            let query = args["query"]?.stringValue ?? ""
-            var text = "search /\(clip(query, 80))/"
-            if let kind = args["kind"]?.stringValue, kind != "any" {
-                text += " [\(kind)]"
-            }
-            return text
+            let kind = text("kind", default: "any")
+            return call("/\(clip(text("query"), 80))/", kind == "any" ? nil : ToolCallSpan(.detail, " [\(kind)]"))
         case "code_tree":
-            let rawPath = args["path"]?.stringValue ?? "."
-            var text = "code_tree \(shortenPath(rawPath))"
-            if let depth = args["depth"]?.intValue {
-                text += " depth=\(depth)"
-            }
-            return text
+            return call(path(default: "."), args["depth"]?.intValue.map { ToolCallSpan(.detail, " depth=\($0)") })
         case "web_search":
-            let query = args["query"]?.stringValue ?? ""
-            return "web_search \"\(clip(query, 80))\""
+            return call("\"\(clip(text("query"), 80))\"")
         case "web_browse":
-            let command = args["command"]?.stringValue ?? "..."
-            return "web_browse \(clip(command, 80))"
+            return call(clip(text("command", default: "..."), 80))
         case "subagent":
-            let agent = args["agent"]?.stringValue ?? "?"
-            let taskName = args["taskName"]?.stringValue ?? "..."
-            return "subagent \(agent): \(taskName)"
+            return call(text("agent", default: "?"), ToolCallSpan(.detail, ": \(text("taskName", default: "..."))"))
         case "write":
-            let rawPath = args["file_path"]?.stringValue ?? args["path"]?.stringValue ?? "..."
-            var text = "write \(shortenPath(rawPath))"
-            if let content = args["content"]?.stringValue {
-                let lines = content.components(separatedBy: "\n").count
-                if lines > 1 {
-                    text += " (\(lines) lines)"
-                }
-            }
-            return text
+            let lines = text("content").components(separatedBy: "\n").count
+            return call(path(default: "..."), lines > 1 ? ToolCallSpan(.detail, " (\(lines) lines)") : nil)
         case "edit":
-            let rawPath = args["file_path"]?.stringValue ?? args["path"]?.stringValue ?? "..."
-            return "edit \(shortenPath(rawPath))"
+            return call(path(default: "..."))
         case "ls":
-            let rawPath = args["path"]?.stringValue ?? "."
-            return "ls \(shortenPath(rawPath))"
+            return call(path(default: "."))
         case "find":
-            let pattern = args["pattern"]?.stringValue ?? "*"
-            let rawPath = args["path"]?.stringValue ?? "."
-            return "find \(pattern) in \(shortenPath(rawPath))"
+            return call(text("pattern", default: "*"), ToolCallSpan(.detail, " in \(path(default: "."))"))
         case "grep":
-            let pattern = args["pattern"]?.stringValue ?? ""
-            let rawPath = args["path"]?.stringValue ?? "."
-            return "grep /\(pattern)/ in \(shortenPath(rawPath))"
+            return call("/\(text("pattern"))/", ToolCallSpan(.detail, " in \(path(default: "."))"))
         default:
-            let preview = clip(jsonPreview(args), 120)
-            return "\(toolName) \(preview)"
+            return [ToolCallSpan(.accent, toolName), ToolCallSpan(.detail, " \(clip(jsonPreview(args), 120))")]
         }
+    }
+
+    private static func readRange(_ args: [String: JSONValue]) -> String? {
+        if let symbol = args["symbol"]?.stringValue { return "::\(symbol)" }
+        guard args["offset"] != nil || args["limit"] != nil else { return nil }
+        let start = args["offset"]?.intValue ?? 1
+        guard let limit = args["limit"]?.intValue else { return ":\(start)" }
+        return ":\(start)-\(start + limit - 1)"
     }
 
     static func clip(_ text: String, _ max: Int) -> String {
